@@ -1159,10 +1159,11 @@ export function installDeviceReminders(options) {
     const writerAlertId = alert.id, writerLinkedIds = JSON.stringify(alert.linkedIds || []);
     let alreadyPresented = false;
     try { alreadyPresented = sessionStorage.getItem(CONFIG.ALERT_LOCK_KEY) === alert.id; } catch {}
+    try { sessionStorage.setItem(CONFIG.ALERT_LOCK_KEY, alert.id); }
+    catch { return false; }
     state.activeAlert = alert;
     injectStyles();
     setReminderPresentationActive(true);
-    sessionStorage.setItem(CONFIG.ALERT_LOCK_KEY, alert.id);
 
     const backdrop = document.createElement('div');
     backdrop.className = 'mz-reminder-backdrop';
@@ -1303,7 +1304,8 @@ export function installDeviceReminders(options) {
       closeActiveAlert({ stopSpeech: false });
     },true));
 
-    document.body.appendChild(backdrop);
+    const clockDialog = document.querySelector('dialog.phoneLockDialog[open]');
+    (clockDialog || document.body).appendChild(backdrop);
     alert.boundReceiptAction?.onRetire?.(sourceWriter('REMINDER_1280',(options) => {
       const stopAudio=alert.boundReceiptAction?.providerMirror===true?options?.stopAudio!==false:!audioCurrent(alert);
       if (state.activeAlert === alert) closeActiveAlert({stopSpeech:stopAudio});

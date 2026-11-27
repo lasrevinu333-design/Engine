@@ -70,6 +70,28 @@ test('late clock bridge reply after a pause or principal change cannot hide the 
   }
 });
 
+test('an unanswered bridge read releases the wait and a late response cannot unlock the next wake', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let finishFirst;
+  let calls = 0;
+  const clock = createPhonePresentation({
+    principal: () => 'assigned',
+    read: wake => {
+      if (++calls === 1) return new Promise(resolve => { finishFirst = resolve; });
+      return { wake: 'current', unlocked: wake === 'current' };
+    },
+  });
+  const first = clock.refresh();
+  await Promise.resolve();
+  t.mock.timers.tick(8000);
+  assert.equal(await first, false);
+  assert.equal(await clock.refresh(), false);
+  finishFirst({ wake: 'previous', unlocked: true });
+  await Promise.resolve();
+  assert.equal(clock.unlocked(), false);
+  assert.equal(await clock.unlock(), true);
+});
+
 test('tap and a deliberate upward swipe call the same unlock handler', () => {
   const handlers = new Map();
   const surface = { addEventListener: (name, handler) => handlers.set(name, handler) };
@@ -90,12 +112,17 @@ test('tap and a deliberate upward swipe call the same unlock handler', () => {
 });
 
 test('interactive work pages show the clock on wake without replacing the active document', async () => {
-  for (const pathname of ['/messages.html', '/employee-schedule.html', '/events.html', '/employee-feedback.html', '/system-feedback.html']) {
+  for (const pathname of ['/messages.html', '/employee-schedule.html', '/events.html', '/employee-feedback.html', '/system-feedback.html', '/supply-coming-soon.html']) {
     let locked = false;
     const callbacks = new Map(), events = new Map(), elements = new Map();
     const part = selector => elements.get(selector) ?? elements.set(selector, { textContent: '', addEventListener: (name, handler) => events.set(name, handler) }).get(selector);
+    const notice = { parentElement: null };
     const dialog = {
-      open: false, setAttribute() {}, addEventListener() {}, querySelector: part,
+      open: false, setAttribute() {}, addEventListener() {},
+      contains: element => element === notice && notice.parentElement === dialog,
+      appendChild(element) { assert.equal(element, notice); notice.parentElement = this; },
+      querySelector: selector => selector === '.mz-reminder-backdrop'
+        ? (notice.parentElement === dialog ? notice : null) : part(selector),
       close() { this.open = false; }, showModal() { this.open = true; },
     };
     const mobile = {
@@ -108,7 +135,11 @@ test('interactive work pages show the clock on wake without replacing the active
     };
     const document = {
       readyState: 'complete', createElement: () => dialog,
-      querySelector: () => true, body: { append: element => assert.equal(element, dialog) },
+      querySelector: selector => selector === '.mz-reminder-backdrop' ? notice : true,
+      body: {
+        append: element => assert.equal(element, dialog),
+        appendChild(element) { assert.equal(element, notice); notice.parentElement = this; },
+      },
     };
     const window = {
       location: { pathname }, setInterval: () => 1, clearInterval() {}, addEventListener() {},
@@ -116,12 +147,15 @@ test('interactive work pages show the clock on wake without replacing the active
     installWorkPageClock({ app: { addListener: (name, handler) => callbacks.set(name, handler) }, mobile, document, window });
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(dialog.open, false);
+    notice.parentElement = document.body;
     locked = true;
     callbacks.get('pause')();
     await callbacks.get('resume')();
     assert.equal(dialog.open, true);
+    assert.equal(notice.parentElement, dialog);
     await events.get('click')();
     assert.equal(dialog.open, false);
+    assert.equal(notice.parentElement, document.body);
     assert.equal(window.location.pathname, pathname);
   }
 });

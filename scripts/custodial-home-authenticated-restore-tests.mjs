@@ -106,7 +106,7 @@ async function run(name){
   const actualBridge=bridgeContext.exactBridge;
   globalThis.window={MemphisCustodialSecurity:security,addEventListener:events.addEventListener.bind(events),
     setInterval:()=>1,clearInterval(){},setTimeout:()=>2,clearTimeout(){},
-    MemphisUI:{resolveOpenScanSession:()=>name==='protected-open-finish'?{state:'open',session:{location_name:'Original protected Place'}}:{state:'none'}},
+    MemphisUI:{resolveOpenScanSession:()=>name==='protected-open-finish'?{state:'open',session:{location_name:'Original protected Place',location_code:'NOCX',status:'pending_submit',session_uuid:'11111111-1111-4111-8111-111111111111'}}:{state:'none'}},
     MemphisScanSync:{ready:Promise.resolve(true),listActions:async()=>[],recoverLocalCompletionIntents:async()=>{if(name==='startup-recovery-failure')throw Error('Original Finish requires recovery');},reconcileStartupRecovery:async()=>({state:name==='startup-manager-required'?'manager_required':'none'})},
     MemphisMobile:{whenReady:async()=>{},resumePendingSecurityWorkflow:async()=>{},
       principalIdentity:actualBridge.currentPrincipalIdentity,profileMatchesPrincipal:p=>{
@@ -156,7 +156,7 @@ async function run(name){
       eq(element('home-lunch').textContent,'1:00 PM–2:00 PM','current lunch rendered');
       eq(calls.some(c=>c.path==='/schedule-api/my-day-summary'),true,'actual authenticated schedule request runs');
       eq(handshakes.some(h=>h.accepted),true,'app invoked required authenticated handoff');
-      if(name==='protected-open-finish'){eq(element('active-cleaning').hidden,false,'original Finish stays visible');eq(element('active-cleaning-text').textContent,'You are cleaning Original protected Place. Tap the same physical tag when you are done.','original protected Place retained');}
+      if(name==='protected-open-finish'){eq(element('active-cleaning').hidden,false,'original Finish stays visible');eq(element('active-cleaning-text').textContent,'You finished cleaning Original protected Place. Resume the form to submit your recorded work.','original protected Place retained');}
     }else{
       eq(handshakes.some(h=>h.accepted),false,'invalid/late/cached response cannot mint recovery');
       eq(calls.some(c=>c.path==='/schedule-api/my-day-summary'),false,'no authenticated schedule effect');

@@ -941,7 +941,7 @@
     requireOriginal();
     return result;
   }
-  async function verifyWorkerBackendCompatibility() {
+  async function verifyWorkerBackendCompatibility(rememberForPhone = false) {
     try {
       const response = await fetch(CONFIG.VERSION_URL, { cache: 'no-store', credentials: 'omit' });
       if ([408, 429].includes(response.status) || response.status >= 500 && response.status <= 599) {
@@ -958,6 +958,10 @@
         || schemaFingerprint !== CONFIG.REQUIRED_BACKEND_SCHEMA_FINGERPRINT
         || !backendMeetsMinimum(version)
       ) {
+        if (rememberForPhone && response.ok) {
+          const key = 'mz_scan_contract_cache:' + CONFIG.FRONTEND_VERSION;
+          if (localStorage.getItem(key) !== null) await mutateProtectedQueue(() => localStorage.removeItem(key));
+        }
         dispatchStatus({
           status: 'compatibility-paused',
           backend_version: version || null,
@@ -965,6 +969,12 @@
           schema_fingerprint: schemaFingerprint || null,
         });
         return false;
+      }
+      if (rememberForPhone) {
+        const key = 'mz_scan_contract_cache:' + CONFIG.FRONTEND_VERSION;
+        const record = JSON.stringify({app_version:CONFIG.FRONTEND_VERSION, contract_version:contract,
+          backend_version:version, schema_fingerprint:schemaFingerprint, validated_at:new Date().toISOString()});
+        await mutateProtectedQueue(() => localStorage.setItem(key, record));
       }
       return true;
     } catch (error) {
@@ -4511,6 +4521,7 @@
   });
   void ready.then(opened=>{if(opened && state.startupRecoveryPending)observeSync(reconcileStartupRecovery());});
   window.MemphisScanSync = {
+    preparePhoneScanCompatibility: () => verifyWorkerBackendCompatibility(true),
     ready,
     sync,
     releaseStartupRecoveryGate,

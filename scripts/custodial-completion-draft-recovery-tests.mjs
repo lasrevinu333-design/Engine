@@ -67,6 +67,37 @@ try {
     employee_id: '33333333-3333-4333-8333-333333333333',
     location_code: 'NOCX',
   };
+  // Exercise the actual page writer, the real IndexedDB worker, and a renderer restart.
+  const scanHtml=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  const writer=scanHtml.slice(scanHtml.indexOf('    async function saveCompletionDraft(sessionUuid,form)'),scanHtml.indexOf('    async function clearCompletionDraft('));
+  const installForm=async()=>{
+    await page.evaluate(input=>{window.testBinding=input;},{...identity,session_uuid:'55555555-5555-4555-8555-555555555555',client_completion_id:'66666666-6666-4666-8666-666666666666'});
+    await page.addScriptTag({content:`const completionDraftWrites=new Map();
+      const completionDraftBinding=async()=>window.testBinding,completionDraftKey=id=>'mz_scan_completion_draft:'+id;
+      const captureCompletionDraft=form=>Object.fromEntries(new FormData(form)),managerRecoveryError=msg=>new Error(msg);
+      const mutateCustodialWork=callback=>window.MemphisCustodialSecurity.mutateProtectedWork(callback);
+      const form=document.body.appendChild(document.createElement('form'));const note=form.appendChild(document.createElement('input'));note.name='note';
+      ${writer}
+      window.saveForm=async text=>{note.value=text;await saveCompletionDraft(testBinding.session_uuid,form);};
+      window.restoreForm=async()=>{await restoreCompletionDraft(testBinding.session_uuid,form);return note.value;};`});
+  };
+  await installForm();
+  await page.evaluate(()=>saveForm('original fixture answer'));
+  const interrupted=await page.evaluate(async()=>{
+    const original=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value){if(key===completionDraftKey(testBinding.session_uuid))throw new Error('interrupted mirror write');return original.call(this,key,value);};
+    try{await saveForm('newer fixture answer');return null;}catch(e){return e.message;}finally{Storage.prototype.setItem=original;}
+  });
+  assert.equal(interrupted,'interrupted mirror write');
+  await page.reload();await page.evaluate(()=>window.MemphisScanSync.ready);await installForm();
+  assert.equal(await page.evaluate(()=>restoreForm()),'newer fixture answer');
+  const conflict=await page.evaluate(async()=>{
+    const key=completionDraftKey(testBinding.session_uuid),prior=localStorage.getItem(key);
+    localStorage.setItem(key,JSON.stringify({...JSON.parse(prior),location_code:'UNRELATED'}));
+    const conflicting=localStorage.getItem(key);
+    try{await saveForm('must not replace');return null;}catch(e){return [e.message,localStorage.getItem(key)===conflicting,(await MemphisScanSync.loadCompletionDraft(testBinding)).draft.note];}
+  });
+  assert.deepEqual(conflict,['Saved answers need manager recovery.',true,'newer fixture answer']);
   if (process.argv.includes('--completion-draft-leaf-focus')) {
     assert.equal(await page.evaluate((id) => window.MemphisScanSync.completionDraftExists(id), identity.session_uuid), false,
       'readonly existence on a missing database must report absent');

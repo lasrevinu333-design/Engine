@@ -30,7 +30,7 @@ const context={URL,Request,Response,Headers,Date,JSON,Number,Object,console:{war
 vm.createContext(context);
 const resume=source.slice(source.indexOf('  async function resumePendingSecurityWorkflow('),source.indexOf('\n  function safeNativeRoute('));
 const pageFunctions=page.slice(page.indexOf('    let scanNativeSecurityRequired'),page.indexOf('    guardedStart().catch'))+page.slice(page.indexOf('    async function mutateCustodialWork('),page.indexOf('    function updateDebugPanel('));
-const compatibility=page.split('\n').find(x=>x.includes('async function verifyBackendCompatibility('));
+const compatibility=page.slice(page.indexOf('    async function verifyBackendCompatibility('),page.indexOf('    async function start()',page.indexOf('    async function verifyBackendCompatibility(')));
 const config=page.match(/const CONFIG=(\{[^\n]+?\});/)[1];
 vm.runInContext('const CONFIG='+config+';\n'+pageFunctions+'\n'+source.slice(source.indexOf('  async function bridgeFetch('),source.indexOf('\n  async function requestEnvelope('))+'\n'+resume+'\n'+compatibility+'\nfetch=bridgeFetch;',context);
 const generationBefore=runtime.security.getStatus().generation;

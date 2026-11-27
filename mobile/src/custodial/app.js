@@ -27,6 +27,7 @@ const els = {
   assignmentStatus: document.getElementById('assignment-status'),
   activeCleaning: document.getElementById('active-cleaning'),
   activeCleaningText: document.getElementById('active-cleaning-text'),
+  resumeCompletionForm: document.getElementById('resume-completion-form'),
 };
 
 let profile = null;
@@ -192,6 +193,7 @@ function showNoConnection() {
 function resumeProtectedCleaning() {
   const id = deviceId();
   if (!id) return false;
+  els.resumeCompletionForm.hidden = true;
   const resolved = window.MemphisUI?.resolveOpenScanSession?.(id) || { state: 'corrupted', session: null };
   if (resolved.state === 'none') {
     els.activeCleaning.hidden = true;
@@ -208,11 +210,30 @@ function resumeProtectedCleaning() {
   }
   if (window.MemphisUI?.isUnstartedScanSession?.(resolved.session)) {
     els.activeCleaningText.textContent = `Cleaning did not start at ${location}. Tap the location tag again.`;
+  } else if (resolved.session.status === 'pending_submit') {
+    els.activeCleaningText.textContent = `You finished cleaning ${location}. Resume the form to submit your recorded work.`;
+    els.resumeCompletionForm.hidden = false;
   } else {
     els.activeCleaningText.textContent = `You are cleaning ${location}. Tap the same physical tag when you are done.`;
   }
   els.activeCleaning.hidden = false;
   return false;
+}
+function resumeCapturedFinish() {
+  const id=deviceId(), state=security.getStatus();
+  if (!id || state.state!=='enrolled' || state.quarantined || state.available!==true) return;
+  const resolved=window.MemphisUI?.resolveOpenScanSession?.(id);
+  const session=resolved?.session;
+  if (resolved?.state!=='open' || session?.status!=='pending_submit' || !session.session_uuid || !session.location_code) {
+    resumeProtectedCleaning();
+    return;
+  }
+  const target=new URL('./scan.html', window.location.href);
+  target.searchParams.set('action','resume');
+  target.searchParams.set('session_uuid',session.session_uuid);
+  target.searchParams.set('device',id);
+  target.searchParams.set('code',session.location_code);
+  window.location.assign(target.href);
 }
 function canonicalKiosk(value) {
   const match = String(value || '').trim().match(/^KIOSK[_-]?(\d{1,2})$/i);
@@ -315,7 +336,11 @@ async function prepareOfflineAuthority() {
   if (!navigator.onLine || !deviceId()) return false;
   try {
     const snapshot=await request('/scan-api/rpc',{method:'POST',body:{device_id:deviceId(),fn:'tool_get_offline_scan_authority_snapshot',args:{p_device_id:deviceId()}}});
-    if (snapshot) return await window.MemphisMobile?.saveOfflineScanAuthoritySnapshot?.(snapshot) === true;
+    if (snapshot && await window.MemphisMobile?.saveOfflineScanAuthoritySnapshot?.(snapshot) === true) {
+      // Prime the same version evidence the first offline scan will read.
+      await window.MemphisScanSync?.preparePhoneScanCompatibility?.();
+      return true;
+    }
   } catch { /* Native bounded diagnostics report genuine storage failures. Existing local authority stays intact. */ }
   return false;
 }
@@ -440,6 +465,7 @@ function restore(options = {}) {
   return restoreRunning;
 }
 
+els.resumeCompletionForm.addEventListener('click',resumeCapturedFinish);
 bindPhoneUnlock(els.phoneLock, els.phoneUnlock, unlockPhone);
 security.subscribe((status) => {
   const assignmentState = `${status.state || ''}|${status.deviceId || ''}|${status.quarantined === true}|${status.generation}|${window.MemphisMobile?.principalIdentity?.() || ''}`;

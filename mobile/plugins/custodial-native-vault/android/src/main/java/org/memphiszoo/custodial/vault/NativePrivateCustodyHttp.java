@@ -534,7 +534,7 @@ final class NativePrivateCustodyHttp {
                 ||!original.realmForFixedReceipt().equals(receipt.get("realm_id"))
                 ||!original.operationForFixedReceipt().equals(receipt.get("operation_id"))
                 ||!original.deviceForFixedTransport().equals(receipt.get("canonical_device_id"))
-                ||!NativeRetainedAttempt.hash(request.body).equals(receipt.get("report_sha256")))throw unknown();
+                ||!response.bodySha256.equals(receipt.get("report_sha256")))throw unknown();
             for(String field:new String[]{"work_accepted","key_removal","phone_released"})if(!Boolean.FALSE.equals(receipt.get(field)))throw unknown();
             NativeNfcOriginalWriteAttempt.uuid(receipt.getString("employee_id"));NativeNfcOriginalWriteAttempt.uuid(receipt.getString("credential_id"));
             NativeNfcOriginalWriteAttempt.uuid(receipt.getString("inventory_native_request_id"));

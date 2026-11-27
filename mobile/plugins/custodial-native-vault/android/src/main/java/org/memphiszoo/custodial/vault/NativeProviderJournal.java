@@ -1347,7 +1347,15 @@ final class NativeProviderJournal {
             String digest = NativeProviderPrincipal.hash(token);
             if (previous > number(meta, "retired_capture_sequence")) {
                 JSONObject old = required(snapshot, tokenKey(previous));
-                if ("UNBOUND_TOKEN".equals(old.getString("state")) && digest.equals(old.getString("token_digest")) && token.equals(old.getString("token"))) return previous;
+                if ("UNBOUND_TOKEN".equals(old.getString("state")) && digest.equals(old.getString("token_digest")) && token.equals(old.getString("token"))) {
+                    // A failed SharedPreferences commit can still change its process-local map.
+                    ProviderRecordStore.Snapshot durable=store.loadDurableRetained();
+                    if(durable.revision!=snapshot.revision)throw corrupt();
+                    JSONObject confirmed=required(durable,tokenKey(previous));
+                    if(!ProviderWireJson.same(old,confirmed))throw corrupt();
+                    store.requireDurableRetainedCurrent(durable);
+                    return previous;
+                }
             }
             long sequence = increment(previous);
             JSONObject record = new JSONObject().put("schema", SCHEMA).put("state", "UNBOUND_TOKEN")

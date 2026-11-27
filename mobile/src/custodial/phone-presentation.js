@@ -6,6 +6,21 @@ export function createPhonePresentation({ principal, read }) {
   let lifecycle = 0;
   let pendingRead = null;
   const current = () => observed?.principal === principal() ? observed : null;
+  // Match the native bridge's existing eight-second read budget. This timer
+  // only ends a renderer wait. Android still decides the current wake and unlock.
+  async function readPresentation(wake) {
+    let timer;
+    try {
+      return await Promise.race([
+        Promise.resolve().then(() => read(wake)),
+        new Promise(resolve => { timer = setTimeout(() => resolve(null), 8000); }),
+      ]);
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   async function update(unlock) {
     const owner = principal(), invocation = ++sequence;
     if (!owner) return false;
@@ -13,7 +28,7 @@ export function createPhonePresentation({ principal, read }) {
     if (!unlock && typeof read !== 'function') return prior?.unlocked === true;
     const wake = unlock ? prior?.wake : undefined;
     if (unlock && typeof read === 'function' && !wake) return false;
-    const result = typeof read === 'function' ? await Promise.resolve().then(() => read(wake)).catch(() => null) : { unlocked: unlock };
+    const result = typeof read === 'function' ? await readPresentation(wake) : { unlocked: unlock };
     if (invocation !== sequence || owner !== principal()) return false;
     observed = { principal: owner, wake: result?.wake, unlocked: result?.unlocked === true };
     return observed.unlocked;
@@ -63,7 +78,7 @@ export function bindPhoneUnlock(surface, button, unlock, viewportHeight = () => 
   }, { passive: true });
 }
 
-const workPages = new Set(['/messages.html', '/employee-schedule.html', '/events.html', '/employee-feedback.html', '/system-feedback.html']);
+const workPages = new Set(['/messages.html', '/employee-schedule.html', '/events.html', '/employee-feedback.html', '/system-feedback.html', '/supply-coming-soon.html']);
 
 export function setPhoneClockPresentation(document, window, presentation) {
   const state = document.documentElement?.dataset;
@@ -92,6 +107,8 @@ export function installWorkPageClock({ app, mobile, document, window }) {
     date.textContent = now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
   };
   function close(presentation = 'pending') {
+    const alert = dialog.querySelector('.mz-reminder-backdrop');
+    if (alert && dialog.contains(alert)) document.body.appendChild(alert);
     if (dialog.open) dialog.close();
     publish(presentation);
     window.clearInterval(timer);
@@ -105,6 +122,8 @@ export function installWorkPageClock({ app, mobile, document, window }) {
       : 'Employee phone';
     drawTime();
     if (!dialog.open) dialog.showModal();
+    const alert = document.querySelector('.mz-reminder-backdrop');
+    if (alert && !dialog.contains(alert)) dialog.appendChild(alert);
     publish('locked');
     if (timer === null) timer = window.setInterval(drawTime, 1000);
   }

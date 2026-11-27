@@ -2,8 +2,8 @@ import {mountStaffingPage} from './manager-staffing-page.mjs?v=20261126-initial-
 
 const native=w=>w.MemphisCustodialSecurity?.native===true||w.MemphisMobile?.edition==='custodial'
   ||w.MemphisMobileBuildIdentity?.edition==='custodial'||w.Capacitor?.isNativePlatform?.()===true;
-export async function mountStaffingRuntime({w=window,d=document,fetchImpl=w.fetch.bind(w),mount=mountStaffingPage}={}){
-  if(native(w))return null;
+export async function mountStaffingRuntime({w=window,d=document,fetchImpl=w.fetch.bind(w),mount=mountStaffingPage,signal}={}){
+  if(native(w)||signal?.aborted)return null;
   const auth=w.MemphisAuth,authority=w.MemphisSchedulerActions;
   if(!auth||!authority)throw Error('Normal manager service dependencies are unavailable.');
   let owner=null,helper=null,configuration=null,closed=false,page=null;
@@ -53,10 +53,33 @@ export async function mountStaffingRuntime({w=window,d=document,fetchImpl=w.fetc
     return data;
   };
   page=mount({w,d,auth,authority,api:normalApi,savedRequests});
-  const stop=()=>{if(closed)return;closed=true;for(const abort of requests)abort.abort();requests.clear();page.stop();w.removeEventListener('pagehide',stop);};
+  const stop=()=>{if(closed)return;closed=true;for(const abort of requests)abort.abort();requests.clear();page.stop();signal?.removeEventListener('abort',stop);w.removeEventListener('pagehide',stop);};
+  signal?.addEventListener('abort',stop,{once:true});
   w.addEventListener('pagehide',stop,{once:true});
   if(!await page.init()){stop();return null;}return Object.freeze({page,stop});
 }
+// Every return to a visible document starts with a fresh named-manager read.
+export function startStaffingDocument(w, d, mount = mountStaffingRuntime) {
+  let active = null;
+  function suspend() {
+    active?.abort();
+    active = null;
+  }
+  function resume() {
+    if (d.hidden || active || native(w)) return;
+    const lifetime = new AbortController();
+    active = lifetime;
+    mount({ w, d, signal: lifetime.signal }).catch(() => {
+      if (active !== lifetime) return;
+      const status = d.getElementById('staffing-status');
+      if (status) status.textContent = 'Current manager staffing service is unavailable. No change was sent.';
+    });
+  }
+  d.addEventListener('visibilitychange', () => d.hidden ? suspend() : resume());
+  w.addEventListener('pagehide', suspend);
+  w.addEventListener('pageshow', resume);
+  resume();
+}
 if(typeof window!=='undefined'&&window.document?.getElementById('staffing-workspace')&&!native(window)){
-  mountStaffingRuntime().catch(()=>{const s=document.getElementById('staffing-status');if(s)s.textContent='Current manager staffing service is unavailable. No change was sent.';});
+  startStaffingDocument(window, document);
 }

@@ -328,6 +328,11 @@ async function injectNativeScripts(bridgeFile) {
     } else if (authScript.test(html) && !new RegExp(bridgeFile.replace('.', '\\.')).test(html)) {
       html = html.replace(authScript, `$&\n<script src="./${bridgeFile}"></script>`);
     }
+    if (bridgeFile === 'memphis-custodial-bridge.js' && entry.name === 'supply-coming-soon.html') {
+      // Keep the hosted placeholder static. The native destination shares
+      // the employee bridge so wake, Back, and NFC work while it is open.
+      html = html.replace('</head>', '<script defer src="./memphis-custodial-bridge.js"></script>\n</head>');
+    }
     if (bridgeFile === 'memphis-custodial-bridge.js' && entry.name === 'employee-schedule.html') {
       const source = await readFile(join(repoRoot, 'employee-schedule.html'), 'utf8');
       const begin = source.indexOf("  (()=>{'use strict';");

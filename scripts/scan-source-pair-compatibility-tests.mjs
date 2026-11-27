@@ -13,7 +13,7 @@ let passed=0,failed=0;
 for(const [name,file,fn] of [['page','index.html','verifyBackendCompatibility'],['worker','memphis-scan-sync.js','verifyWorkerBackendCompatibility']]) {
  const source=read(file);
  const config=name==='page'?source.match(/const CONFIG=(\{[^\n]+?\});/)[1]:source.match(/const CONFIG = (\{[\s\S]*?\n  \});/)[1];
- const body=name==='page'?source.split('\n').find(x=>x.includes(`async function ${fn}(`)):source.slice(source.indexOf(`  async function ${fn}(`),source.indexOf('  function resolveDeviceId('));
+ const body=name==='page'?source.slice(source.indexOf('    async function '+fn+'('),source.indexOf('    async function start()',source.indexOf('    async function '+fn+'('))):source.slice(source.indexOf(`  async function ${fn}(`),source.indexOf('  function resolveDeviceId('));
  assert.ok(body&&config);
  for(const [id,payload,expected] of cases) {
   const changes=[],messages=[];
@@ -56,6 +56,46 @@ for(const [label,status,error,expected] of (sourceDirectory ? [] : [
  try{assert.equal(await c.verifyWorkerBackendCompatibility(),false,label);assert.equal(events.length,1,label);assert.equal(events[0].status,expected,label);
   if(expected==='connection-paused')assert.equal(parsed,0,'Unavailable compatibility reads must not interpret a schema response');passed++;
  }catch(e){failed++;console.error(e.message);}
+}
+if (!sourceDirectory) {
+ const page=read('index.html');
+ const pageCheck=page.slice(page.indexOf('    async function verifyBackendCompatibility('),page.indexOf('    async function start()',page.indexOf('    async function verifyBackendCompatibility(')));
+ const pageConfig=page.match(/const CONFIG=(\{[^\n]+?\});/)[1];
+ const workerConfig=workerSource.match(/const CONFIG = (\{[\s\S]*?\n  \});/)[1];
+ const key='mz_scan_contract_cache:'+good.version;
+ const saved=new Map();
+ const storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)};
+ const common={Date,URL,console:{warn:()=>{}},localStorage:storage,backendMeetsMinimum:v=>v===good.version};
+ const first={...common,safeText:v=>String(v??'').trim(),mutateProtectedQueue:async cb=>cb(),
+   fetch:async()=>({ok:true,status:200,json:async()=>good})};
+ vm.createContext(first);vm.runInContext('const CONFIG='+workerConfig+';'+workerBody,first);
+ assert.equal(await first.verifyWorkerBackendCompatibility(true),true);
+ const original=saved.get(key);assert.equal(JSON.parse(original).schema_fingerprint,binding.schema_fingerprint);passed++;
+ const check={...common,SCAN_CONTRACT_CACHE_KEY:key,BACKEND_REFRESH_KEY:'fixture',sessionStorage:storage,
+   navigator:{onLine:true},setBuildStamp(){},renderMessageCard(){},mutateCustodialWork:async cb=>cb()};
+ vm.createContext(check);vm.runInContext('const CONFIG='+pageConfig+';'+pageCheck,check);
+ const failure=(status,payload=good)=>async()=>({status,ok:status===200,json:async()=>payload});
+ for (const [label,fetch,onLine,blocked] of [
+   ['Wi-Fi without API',async()=>{throw new TypeError('Failed to fetch');},true,false],
+   ['explicit disconnect',async()=>{throw new TypeError('Failed to fetch');},false,false],
+   ['native offline',async()=>{throw {code:'custodial_native_network_unavailable'};},true,false],
+   ['busy backend',failure(503),true,false],['HTTP timeout',failure(408),true,false],['rate limit',failure(429),true,false],
+   ['unauthorized',failure(401),true,true],['forbidden',failure(403),true,true],
+   ['security failure offline',async()=>{throw {code:'custodial_security_generation_changed'};},false,true],
+   ['program error',async()=>{throw new TypeError('Bad internal state');},false,true],
+ ]){
+   check.fetch=fetch;check.navigator.onLine=onLine;
+   assert.equal(await check.verifyBackendCompatibility(),blocked,label);
+   assert.equal(saved.get(key),original,label+' did not extend cache age');passed++;
+ }
+ for(const [label,overrides] of [['expired',{validated_at:'2000-01-01T00:00:00Z'}],['future',{validated_at:'2199-01-01T00:00:00Z'}],
+   ['wrong app',{app_version:'other'}],['wrong schema',{schema_fingerprint:'0'.repeat(64)}],['wrong scan contract',{contract_version:'older'}]]){
+   saved.set(key,JSON.stringify({...JSON.parse(original),...overrides}));check.fetch=failure(503);
+   assert.equal(await check.verifyBackendCompatibility(),true,label);passed++;
+ }
+ saved.set(key,original);check.fetch=failure(200,{...good,contracts:{scan:'different'}});
+ assert.equal(await check.verifyBackendCompatibility(),true);assert.equal(saved.has(key),false);
+ check.fetch=failure(503);assert.equal(await check.verifyBackendCompatibility(),true);passed++;
 }
 console.log(JSON.stringify({passed,failed,scope:'actual page/worker compatibility functions and config with synthetic version responses; no backend/storage/HTTP/device acceptance'}));
 process.exitCode=failed?1:0;

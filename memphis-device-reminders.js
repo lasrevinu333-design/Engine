@@ -306,6 +306,9 @@
       .mz-reminder-btn{border:0;border-radius:18px;padding:14px 20px;font-size:1.05rem;font-weight:900;cursor:pointer;min-width:160px;box-shadow:0 10px 24px rgba(0,0,0,.22)}
       .mz-reminder-open{background:linear-gradient(180deg,#fcd34d,#f59e0b);color:#111827}
       .mz-reminder-dismiss{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.20);color:#f8fafc}
+      html:is([data-custodial-clock="locked"],[data-custodial-clock="pending"]) .mz-reminder-backdrop{align-items:flex-start;background:transparent;pointer-events:none}
+      html:is([data-custodial-clock="locked"],[data-custodial-clock="pending"]) .mz-reminder-card{width:min(90vw,26rem);padding:12px}
+      html:is([data-custodial-clock="locked"],[data-custodial-clock="pending"]) .mz-reminder-card :is(.mz-reminder-body,.mz-reminder-actions){display:none}
     `;
     document.head.appendChild(style);
   }
@@ -1141,10 +1144,11 @@
     const writerAlertId = alert.id, writerLinkedIds = JSON.stringify(alert.linkedIds || []);
     let alreadyPresented = false;
     try { alreadyPresented = sessionStorage.getItem(CONFIG.ALERT_LOCK_KEY) === alert.id; } catch {}
+    try { sessionStorage.setItem(CONFIG.ALERT_LOCK_KEY, alert.id); }
+    catch { return false; }
     state.activeAlert = alert;
     injectStyles();
     setReminderPresentationActive(true);
-    sessionStorage.setItem(CONFIG.ALERT_LOCK_KEY, alert.id);
 
     const backdrop = document.createElement('div');
     backdrop.className = 'mz-reminder-backdrop';
@@ -1277,7 +1281,8 @@
       closeActiveAlert({ stopSpeech: false });
     });
 
-    document.body.appendChild(backdrop);
+    const clockDialog = document.querySelector('dialog.phoneLockDialog[open]');
+    (clockDialog || document.body).appendChild(backdrop);
     alert.boundReceiptAction?.onRetire?.((options) => {
       const stopAudio=alert.boundReceiptAction?.providerMirror===true?options?.stopAudio!==false:!audioCurrent(alert);
       if (state.activeAlert === alert) closeActiveAlert({stopSpeech:stopAudio});

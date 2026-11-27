@@ -100,6 +100,7 @@ export function mountStaffingPage({w=window,d=document,auth=w.MemphisAuth,author
       listen(refresh,'click',()=>void controller.load(date.value).catch(error));
       listen(date,'change',()=>void controller.load(date.value).catch(error));
       await controller.load(date.value);
+      if(stopped)return false;
       // Read-only managers get only roster navigation, no mutation/separation
       // listeners, saved-helper access, or input form. Server gates remain authoritative.
       if(!controller.view().read_only){
@@ -114,10 +115,10 @@ export function mountStaffingPage({w=window,d=document,auth=w.MemphisAuth,author
       timer=w.setInterval(()=>controller.checkCurrent(),1000);
       listen(w,'pagehide',stop);listen(w,'memphis:custodial-security-state',()=>controller.checkCurrent());
       listen(d,'visibilitychange',()=>{if(d.hidden)controller.withdraw();});return true;
-    }catch{closePrivate();status.textContent='The current staffing view is unavailable. Saved requests remain preserved; return to Schedule for recovery, or use normal sign-in if access is requested. No change was sent.';return false;}
+    }catch{if(stopped)return false;closePrivate();status.textContent='The current staffing view is unavailable. Saved requests remain preserved; return to Schedule for recovery, or use normal sign-in if access is requested. No change was sent.';return false;}
   }
   function stop(){if(stopped)return;stopped=true;controller?.withdraw();if(timer!==null)w.clearInterval(timer);
-    for(const [target,type,fn] of listeners)target.removeEventListener(type,fn);listeners.length=0;closePrivate();}
+    for(const [target,type,fn] of listeners)target.removeEventListener(type,fn);listeners.length=0;closePrivate();name.value='';reason.value='';employee.replaceChildren();slot.replaceChildren();kind.replaceChildren();}
   if(native(w)){root.hidden=true;closePrivate();}
   return Object.freeze({init,stop,view:()=>controller?.view()??null});
 }

@@ -20,6 +20,28 @@ public final class NativeProtectedWorkInventoryTest {
         JSONArray rows=result.getJSONArray("records");for(int i=0;i<rows.length();i++)if(kind.equals(rows.getJSONObject(i).getString("kind")))return rows.getJSONObject(i);
         throw new AssertionError("missing kind "+kind);
     }
+    @Test public void retainedReceiptUsesTheSameCapacityAsTheOrdinaryCompletionJournal() throws Exception {
+        var source = new NativeCompletionJournalTest.Store();
+        var args = NativeCompletionJournalTest.args();
+        args.getJSONObject("p_response_json").put("notes","synthetic note ".repeat(3000));
+        var request = NativeCompletionJournalTest.request(args);
+        new NativeCompletionJournal(source).captureAuthenticatedResponse(NativeCompletionJournalTest.DEVICE,
+            request,NativeCompletionJournalTest.response(NativeCompletionJournalTest.result()));
+        String digest=source.rows.keySet().iterator().next();
+        String receipt=source.rows.get(digest);
+        assertTrue(receipt.length()>16384);
+        var f=new NativeSeparationFreezeTest.Fixture();
+        String envelope=protectedRecord(new TestCipher(4*1024*1024),new JSONObject().put("receipt",receipt).toString());
+        f.preferences.disk.put("authenticated_completion_receipt_sha256:"+digest,envelope);
+        var proof=f.observe();
+        var raw=new HashMap<>(f.preferences.disk);raw.remove(AndroidProtectedWorkPreferences.FENCE_KEY);
+        int commits=f.preferences.commits;
+        assertEquals(receipt,f.store.loadCompletionReceipt(digest));
+        assertTrue(f.store.compareRetainedCompletionArguments(raw,proof,digest,
+            args.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)).semanticArgumentsMatch);
+        assertEquals(commits,f.preferences.commits);
+        assertEquals(envelope,f.preferences.disk.get("authenticated_completion_receipt_sha256:"+digest));
+    }
     @Test public void exactNativeMutationEpochIsRetainedMetadataNotAnEncryptedWorkRecord()throws Exception{
         String key="native_work_mutation_epoch.v1";
         var f=new NativeSeparationFreezeTest.Fixture();f.preferences.disk.put(key,"7");

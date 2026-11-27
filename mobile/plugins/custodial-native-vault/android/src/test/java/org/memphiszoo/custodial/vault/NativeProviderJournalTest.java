@@ -11,6 +11,13 @@ import static org.junit.Assert.*;
 /** Registration-only journal proof using the EXISTING actual V1/V2 native journal fixtures.
  * No authenticated registration result, Firebase, Android process, OS or backend proof. */
 public final class NativeProviderJournalTest {
+    @Test public void repeatedTokenRequiresConfirmedPreferenceWrite() throws Exception {
+        NativeProviderRuntimeOwnerTest.FencedCancellationFixture fixture=new NativeProviderRuntimeOwnerTest.FencedCancellationFixture(false);
+        fixture.preferences.persistThenFail=true;
+        ProviderRecordStoreTest.failure("custodial_provider_commit_failed_preserved",()->fixture.journal.captureToken("fixture-replacement-token"));
+        fixture.preferences.persistThenFail=false;
+        ProviderRecordStoreTest.failure("custodial_provider_retained_commit_unconfirmed",()->fixture.newJournal().captureToken("fixture-replacement-token"));
+    }
     @Test public void retainedCancellationRejectsUnconfirmedCandidateAcrossAdapters()throws Exception{
         for(String failure:new String[]{"false-before","false-memory","throw"}){
             NativeProviderRuntimeOwnerTest.FencedCancellationFixture f=new NativeProviderRuntimeOwnerTest.FencedCancellationFixture(false);

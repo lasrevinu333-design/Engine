@@ -304,6 +304,7 @@ final class AndroidOfflineAuthorityTimeStore implements OfflineAuthorityTime.Off
      * leave this native-only decoder; the discovery returns digests/IDs only. */
     @Override public NativeProtectedWorkInventory inspectSeparationSnapshot(Map<String,?> original,NativeSeparationEvidence proof)throws VaultFailure{
         return NativeProtectedWorkInventory.inspect(original,proof,(key,raw)->{
+            if(isRetainedServerReceipt(key))return decodeRetainedCompletionValue(key,raw);
             char[] clear=null;
             try{
                 if(!(raw instanceof String)||((String)raw).isEmpty())throw new VaultFailure(NativeProtectedWorkSnapshot.FAILURE);
@@ -329,25 +330,16 @@ final class AndroidOfflineAuthorityTimeStore implements OfflineAuthorityTime.Off
      * the native separation coordinator; no ordinary getter/editor is used. */
     @Override public NativeCompletionJournal.RetainedArgumentMatch compareRetainedCompletionArguments(Map<String,?> original,
         NativeSeparationEvidence proof,String sourceKey,byte[] candidate)throws VaultFailure{
-        char[] clear=null;byte[] bytes=null;
         try{
             if(original==null||proof==null||sourceKey==null||!sourceKey.matches("[a-f0-9]{64}")
                 ||!NativeProtectedWorkSnapshot.capture(original).digest.equals(proof.rawSnapshotDigest))throw new VaultFailure(NativeProtectedWorkSnapshot.FAILURE);
-            Object raw=original.get(serverReceiptKey(sourceKey));if(!(raw instanceof String))throw new VaultFailure(NativeProtectedWorkSnapshot.FAILURE);
-            JSONObject envelope=ProviderWireJson.object(((String)raw).getBytes(StandardCharsets.UTF_8),262144);
-            requireKeys(envelope,NativeProtectedWorkSnapshot.FAILURE,"ciphertext","iv");
-            if(!(envelope.get("ciphertext") instanceof String)||!(envelope.get("iv") instanceof String))throw new VaultFailure(NativeProtectedWorkSnapshot.FAILURE);
-            clear=cipher.decrypt(new EncryptedSecret(envelope.getString("ciphertext"),envelope.getString("iv")));
-            if(clear.length>MAX_PROTECTED_RECORD_CHARACTERS)throw new VaultFailure(NativeProtectedWorkSnapshot.FAILURE);
-            java.nio.ByteBuffer encoded=StandardCharsets.UTF_8.newEncoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
-                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT).encode(java.nio.CharBuffer.wrap(clear));
-            try{bytes=new byte[encoded.remaining()];encoded.get(bytes);}finally{if(encoded.hasArray())java.util.Arrays.fill(encoded.array(),(byte)0);}
-            JSONObject wrapper=ProviderWireJson.object(bytes,262144);requireKeys(wrapper,NativeProtectedWorkSnapshot.FAILURE,"receipt");
+            String key=serverReceiptKey(sourceKey);
+            JSONObject wrapper=decodeRetainedCompletionValue(key,original.get(key)).value;
+            requireKeys(wrapper,NativeProtectedWorkSnapshot.FAILURE,"receipt");
             if(!(wrapper.get("receipt") instanceof String))throw new VaultFailure(NativeProtectedWorkSnapshot.FAILURE);
             JSONObject principal=new JSONObject(proof.body).getJSONObject("original_principal");
             return NativeCompletionJournal.compareRetainedArgumentValues(principal.getString("device_id"),sourceKey,wrapper.getString("receipt"),candidate);
         }catch(VaultFailure error){throw error;}catch(Exception error){throw new VaultFailure(NativeProtectedWorkSnapshot.FAILURE,error);}
-        finally{if(clear!=null)VaultValidation.wipe(clear);if(bytes!=null)java.util.Arrays.fill(bytes,(byte)0);}
     }
 
     @Override public NativeRetainedCompletionSemantics.Observation inspectRetainedCompletionSemantics(Map<String,?> original,
@@ -366,19 +358,25 @@ final class AndroidOfflineAuthorityTimeStore implements OfflineAuthorityTime.Off
         Map<String,?> original,NativeSeparationEvidence proof,char[] credential)throws VaultFailure{
         return NativeRetainedCompletionCensus.collectNativeReadGroups(original,proof,credential,this::decodeRetainedCompletionValue);
     }
+    private static boolean isRetainedServerReceipt(String key){
+        return key!=null && key.matches("authenticated_completion_receipt_sha256:[a-f0-9]{64}");
+    }
     private NativeProtectedWorkInventory.Decoded decodeRetainedCompletionValue(String key,Object raw)throws VaultFailure{
+            final boolean receipt=isRetainedServerReceipt(key);
+            final int envelopeLimit=receipt?NativeProtectedWorkSnapshot.retainedStringLimit(key):262144;
+            final int clearLimit=receipt?MAX_COMPLETION_RECORD_CHARACTERS:MAX_PROTECTED_RECORD_CHARACTERS;
             char[] clear=null;byte[] bytes=null;
             try{
                 if(!(raw instanceof String)||((String)raw).isEmpty())throw new VaultFailure(NativeRetainedCompletionSemantics.FAILURE);
-                JSONObject envelope=ProviderWireJson.object(((String)raw).getBytes(StandardCharsets.UTF_8),262144);
+                JSONObject envelope=ProviderWireJson.object(((String)raw).getBytes(StandardCharsets.UTF_8),envelopeLimit);
                 requireKeys(envelope,NativeRetainedCompletionSemantics.FAILURE,"ciphertext","iv");
                 if(!(envelope.get("ciphertext") instanceof String)||!(envelope.get("iv") instanceof String))throw new VaultFailure(NativeRetainedCompletionSemantics.FAILURE);
-                clear=cipher.decrypt(new EncryptedSecret(envelope.getString("ciphertext"),envelope.getString("iv")));
-                if(clear.length>MAX_PROTECTED_RECORD_CHARACTERS)throw new VaultFailure(NativeRetainedCompletionSemantics.FAILURE);
+                clear=(receipt?completionCipher:cipher).decrypt(new EncryptedSecret(envelope.getString("ciphertext"),envelope.getString("iv"),receipt?envelopeLimit:16_384));
+                if(clear.length>clearLimit)throw new VaultFailure(NativeRetainedCompletionSemantics.FAILURE);
                 java.nio.ByteBuffer encoded=StandardCharsets.UTF_8.newEncoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
                     .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT).encode(java.nio.CharBuffer.wrap(clear));
                 try{bytes=new byte[encoded.remaining()];encoded.get(bytes);}finally{if(encoded.hasArray())java.util.Arrays.fill(encoded.array(),(byte)0);}
-                return new NativeProtectedWorkInventory.Decoded(ProviderWireJson.object(bytes,262144),sha256(new String(clear)));
+                return new NativeProtectedWorkInventory.Decoded(ProviderWireJson.object(bytes,receipt?envelopeLimit:262144),sha256(new String(clear)));
             }catch(VaultFailure error){throw error;}catch(Exception error){throw new VaultFailure(NativeRetainedCompletionSemantics.FAILURE,error);}
             finally{if(clear!=null)VaultValidation.wipe(clear);if(bytes!=null)java.util.Arrays.fill(bytes,(byte)0);}
     }
