@@ -534,7 +534,7 @@ async function owningOutboxCases(){
    const context=scope(f,{API:'fixture://gemini',uuid:()=>ids.shift(),appendAssistantStream:()=>assistant,
     setStatus:text=>statuses.push(text),lock:()=>statuses.push('locked'),toggleBusy:()=>{},renderAttachments:()=>{},renderTranscript:()=>{},scheduleDraftSave:()=>{},scrollBottom:()=>{},
     loadConversations:async()=>{},refreshMessages:async()=>{},refreshRepairState:async()=>{},formatTime:()=>'',
-    window:{MemphisAuth:{readSession:()=>current,opsManagerAuthHeaders:async()=>{await headerGate;return headerOverride?.(current)||{Authorization:`Bearer ${current.token}`,'X-Device-Id':current.device_id};}}},
+    window:{MemphisAuth:{readSession:()=>current,isCustodialManagementAdmin:()=>false,opsManagerAuthHeaders:async()=>{await headerGate;return headerOverride?.(current)||{Authorization:`Bearer ${current.token}`,'X-Device-Id':current.device_id};}}},
     fetch:async(url,options)=>{calls.push({url,options});if(url.endsWith('/conversations?limit=100')){await refreshGate;return{ok:true,json:async()=>({ok:true,data:[{conversation_id:conversation,title:'successor list'}]})};}
      await responseGate;return{ok:true,body:new ReadableStream({start(c){streamController=c;if(frames)c.enqueue(new TextEncoder().encode(frames));if(!streamOpen)c.close();}})};}});
    context.state.session=first;context.el.input.value=original.body;
@@ -546,7 +546,7 @@ async function owningOutboxCases(){
    return{first,second,context,calls,statuses,assistant,releaseHeaders:()=>releaseHeaders(),releaseResponse:()=>releaseResponse(),
     releaseRefresh:()=>releaseRefresh(),setCurrent:session=>{current=session;},pushFrame:frame=>streamController.enqueue(new TextEncoder().encode(frame)),closeStream:()=>streamController.close()};
   }
-  const commit=async(f,index)=>{const tx=f.transactions[index];assert.ok(tx);tx.requestSuccess();tx.commit();await tick();};
+  const commit=async(f,index)=>{const tx=f.transactions[index];assert.ok(tx);tx.requestSuccess();if(!tx.aborted)tx.commit();await tick();};
   {
    const f=idbFixture(),p=page(f,{frames:'event: message\ndata: {"body":"Original manager response","state":"completed"}\n\n'}),running=tracked(p.context.sendCurrent());
    await tick();await commit(f,0);assert.equal(p.calls.length,0);await commit(f,1);await tick();
@@ -557,14 +557,14 @@ async function owningOutboxCases(){
   }
   {
    const f=idbFixture(),p=page(f),running=tracked(p.context.sendCurrent());await tick();p.setCurrent(p.second);await commit(f,0);
-   assert.equal(running.error,null);assert.equal(f.transactions.length,1);assert.equal(f.rows.get(id).state,'queued');assert.equal(p.calls.length,0);
+   assert.equal(running.error,null);assert.equal(f.transactions.length,1);assert.equal(f.transactions[0].aborted,true);assert.equal(f.rows.has(id),false);assert.equal(p.calls.length,0);
    assert.equal(p.context.el.input.value,original.body);assert.ok(p.statuses.includes('locked'));assert.equal(f.counts.opens,f.counts.closes);
-   cases.push('manager changed during saved original transaction leaves queued row and input held');
+   cases.push('manager changed before original save aborts the write and preserves the input');
   }
   {
    const f=idbFixture(),p=page(f),running=tracked(p.context.sendCurrent());await tick();await commit(f,0);p.setCurrent(p.second);await commit(f,1);
-   assert.equal(running.error,null);assert.equal(f.rows.get(id).state,'dispatch_attempted');assert.equal(p.calls.length,0);assert.ok(p.statuses.includes('locked'));
-   assert.equal(f.counts.opens,f.counts.closes);cases.push('manager changed during dispatch admission leaves original attempt held without fetch');
+   assert.equal(running.error,null);assert.equal(f.transactions[1].aborted,true);assert.equal(f.rows.get(id).state,'queued');assert.equal(p.calls.length,0);assert.ok(p.statuses.includes('locked'));
+   assert.equal(f.counts.opens,f.counts.closes);cases.push('manager changed during dispatch admission preserves the queued original without fetch');
   }
   {
    const f=idbFixture(),p=page(f,{deferHeaders:true}),running=tracked(p.context.sendCurrent());await tick();await commit(f,0);await commit(f,1);
@@ -606,6 +606,8 @@ async function owningOutboxCases(){
   {
    const f=idbFixture(),p=page(f,{deferRefresh:true}),running=tracked(p.context.sendCurrent());
    let renders=0;p.context.renderConversations=()=>{renders++;};
+   loadFunction(p.context,'  function captureManagerIdentity()','  async function managerPageApi(');
+   p.context.pageClosed=false;p.context.displayOwner=p.context.captureManagerIdentity();
    loadFunction(p.context,'  async function api(','  async function loadConversations(');
    loadFunction(p.context,'  async function loadConversations(','  function renderConversations(');
    await tick();await commit(f,0);await commit(f,1);for(let i=0;i<5&&p.calls.length<2;i++)await tick();

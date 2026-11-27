@@ -414,7 +414,7 @@
   async function streamRecord(record,binding){
     if(!admittedOutboxDispatches.delete(record)){setStatus('Saved original retained; dispatch is held without its fresh durable admission.','error');return;}
     assertOriginalManager(binding);
-    const controller=new AbortController();state.busy=true;state.abort=controller;state.streamBinding=binding;state.userMessageId='';toggleBusy(true);setStatus('Queued','working');const assistant=appendAssistantStream();
+    const controller=new AbortController();state.stopAttempt=null;state.busy=true;state.abort=controller;state.streamBinding=binding;state.userMessageId='';toggleBusy(true);setStatus('Queued','working');const assistant=appendAssistantStream();
     try{
       const authenticatedHeaders=await originalStreamHeaders(binding,controller);
       assertOriginalManager(binding,controller);
@@ -443,17 +443,44 @@
         'Response received. Saved original retained; its exact outcome remains unconfirmed.',completed?'':'error');
     }catch(error){
       if(error?.status===401||error?.status===403||error?.code==='gemini_original_manager_changed'||!sameOriginalManager(binding)){controller.abort();if(state.session===binding.session)lock(error);}
-      else{if(error.name==='AbortError')setStatus('Response stopped.','error');else setStatus(error.message||'Response failed.','error');
-        assistant.message.state=error.name==='AbortError'?'cancelled':'failed';assistant.node.classList.add('failed');assistant.meta.textContent=assistant.message.state;}
+      else if(error.name==='AbortError'){
+        if(!state.stopAttempt?.settled)setStatus('Stopped displaying the response. Its saved status is unconfirmed.','error');
+        assistant.message.state='unconfirmed';assistant.meta.textContent='Display stopped';
+      }else{
+        setStatus(error.message||'Response failed.','error');
+        assistant.message.state='failed';assistant.node.classList.add('failed');assistant.meta.textContent='failed';
+      }
     }finally{if(state.abort===controller){state.busy=false;state.abort=null;state.streamBinding=null;if(sameOriginalManager(binding))toggleBusy(false);}}
   }
   async function retryMessage(message){const record=(await outboxAll()).find(item=>item.client_message_id===message.client_message_id);if(record)await sendCurrent(record);else showError(new Error('The durable original is unavailable. A replacement is not a safe retry of its unconfirmed outcome.'));}
   async function refreshMessages(guard){if(!state.conversation)return;const payload=await api(`/conversations/${state.conversation.conversation_id}/messages?limit=100`);guard?.();state.messages=payload.data||[];renderTranscript();}
   async function refreshRepairState(guard){if(!state.conversation)return;const payload=await api(`/conversations/${state.conversation.conversation_id}/repair-state`);guard?.();state.proposals=payload.data?.proposals||[];state.jobs=payload.data?.jobs||[];renderRepairCards();scrollBottom();}
   function stopResponse(){
-    const controller=state.abort,binding=state.streamBinding,messageId=state.userMessageId;controller?.abort();
-    if(!controller||!messageId||!sameOriginalManager(binding))return;
-    originalStreamHeaders(binding,controller).then(value=>{assertOriginalManager(binding,controller);return fetch(`${API}/messages/${messageId}/cancel`,{method:'POST',cache:'no-store',credentials:'include',headers:value,body:'{}'});}).catch(()=>{});
+    const controller=state.abort,binding=state.streamBinding,messageId=state.userMessageId;
+    controller?.abort();
+    if(!controller||!messageId||!sameOriginalManager(binding)||state.stopAttempt?.controller===controller)return;
+    const attempt={controller,settled:false};state.stopAttempt=attempt;
+    const current=()=>state.stopAttempt===attempt&&sameOriginalManager(binding);
+    const guard=()=>{if(!current())throw originalManagerChanged();};
+    void (async()=>{
+      try{
+        const auth=await originalStreamHeaders(binding,controller);guard();
+        const response=await fetch(`${API}/messages/${encodeURIComponent(messageId)}/cancel`,{method:'POST',cache:'no-store',credentials:'include',headers:auth,body:'{}'});
+        guard();
+        if(response.status===401||response.status===403){lock(originalManagerChanged());return;}
+        const receipt=await response.json();guard();
+        const saved=receipt?.data;
+        if(saved?.message_id!==messageId)throw new Error();
+        const cancelled=response.status===200&&receipt.ok===true&&saved.state==='cancelled';
+        const conflict=response.status===409&&receipt.ok===false&&receipt.code==='turn_not_cancelled'&&['completed','failed','queued'].includes(saved.state);
+        if(!cancelled&&!conflict)throw new Error();
+        attempt.settled=true;
+        setStatus(cancelled?'Cancellation confirmed.':`The saved response is ${saved.state}.`);
+        await refreshMessages(guard);
+      }catch{
+        if(current()&&!attempt.settled)setStatus('Cancellation unconfirmed. The original request is retained.','error');
+      }
+    })();
   }
   function toggleBusy(value){el.send.disabled=value;el.attach.disabled=value;el.newChat.disabled=value;el.stop.hidden=!value;el.send.hidden=value;}
 
