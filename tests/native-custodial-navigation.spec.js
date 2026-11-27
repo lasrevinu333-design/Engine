@@ -7,9 +7,11 @@ const output = '/build/batch-0b-shell-browser/custodial';
 const outputDirectory = resolve(__dirname, '..', output.slice(1));
 test.beforeEach(async({page})=>{await page.addInitScript(installSyntheticNavigationVaultFixture);});
 const modules = [
-  ['employee-schedule.html', ''],
-  ['events.html', '?hub=employee'],
-  ['system-feedback.html', '?hub=employee'],
+  ['messages.html', '?hub=employee', 'Memphis Messenger'],
+  ['employee-schedule.html', '?hub=employee', 'My Schedule'],
+  ['events.html', '?hub=employee', 'Upcoming Events'],
+  ['employee-feedback.html', '?hub=employee', 'Program Feedback'],
+  ['supply-coming-soon.html', '', 'Supplies — coming soon'],
 ];
 
 test.beforeAll(() => {
@@ -64,7 +66,9 @@ test('protected Custodial lock and Home show the current enrolled employee with 
   await expect(page.locator('#employee-name')).toHaveText('Karen Robinson');
   await expect(page.locator('#employee-role')).toHaveText('Custodian');
   await expect(page.locator('.homeMenu .homeButton')).toHaveCount(5);
-  await expect(page.locator('.homeMenu .homeButton')).toHaveText(['Memphis Messenger','My Schedule','Upcoming Events','💬Program Feedback','Supplies']);
+  for(const [file,query,label] of modules) {
+    await expect(page.getByRole('link',{name:label,exact:true})).toHaveAttribute('href','./'+file+query);
+  }
   await expect(page.locator('#time-attendance')).toHaveCount(0);
 });
 
@@ -131,7 +135,7 @@ test('protected Custodial wake identifies the assigned employee before a slow ne
   await expect(page.locator('#employee-name')).toHaveText('Karen Robinson');
 });
 
-for (const [file, query] of modules) {
+for (const [file, query, label] of modules) {
   test(`compiled native Custodial ${file} returns to protected home`, async ({ page }) => {
     await page.addInitScript(({ deviceId, credential, seal }) => {
       const principal={schema_version:'custodial-protected-principal.v1',device_id:deviceId,employee_id:'00000000-0000-4000-8000-000000000809',credential_id:'00000000-0000-4000-8000-000000000810',credential_operation_id:'00000000-0000-4000-8000-000000000811',assignment_epoch:1,installation_seal:seal,enrolled_at:'2026-08-01T00:00:00.000Z'};
@@ -169,17 +173,15 @@ for (const [file, query] of modules) {
         body: JSON.stringify({ ok: true, data }),
       });
     });
-    await page.goto(`${output}/${file}${query}`);
-    if(file==='events.html'){await expect(page.locator('#events-back')).toHaveText('Back to Home');await page.locator('#events-back').click();await expect(page).toHaveURL(new RegExp('/index\\.html$'));return;}
-    await expect.poll(() => page.evaluate(() => Boolean(window.MemphisUI))).toBe(true);
-
-    const expectedPath = `${output}/index.html`;
-    const target = await page.evaluate(() => window.MemphisUI.canonicalBackTarget('employee').toString());
-    expect(new URL(target).pathname).toBe(expectedPath);
-    expect(new URL(target).search).toBe('');
-
-    await page.locator('[data-mz-back]').first().click();
-    await expect.poll(() => new URL(page.url()).pathname).toBe(expectedPath);
+    await page.goto(`${output}/index.html`);
+    await page.getByRole('button',{name:'Unlock'}).click();
+    await page.getByRole('link',{name:label,exact:true}).click();
+    await expect.poll(()=>new URL(page.url()).pathname).toBe(output+'/'+file);
+    const back = file === 'messages.html' ? page.getByRole('button',{name:'Back',exact:true})
+      : file === 'events.html' ? page.getByRole('button',{name:/Back to Home$/})
+      : page.getByRole('link',{name:file==='supply-coming-soon.html'?'Back to Custodial Home':'Back',exact:true});
+    await back.click();
+    await expect.poll(()=>new URL(page.url()).pathname).toBe(output+'/index.html');
   });
 }
 

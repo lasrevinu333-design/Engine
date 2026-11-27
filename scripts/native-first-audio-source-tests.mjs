@@ -15,6 +15,6 @@ for(const edit of [x=>x.extra=true,x=>x.files.reverse(),x=>x.files.pop(),x=>x.fi
 const journal=readFileSync(new URL('../'+firstAudioPins.files[0].path,import.meta.url),'utf8'),claims=readFileSync(new URL('../'+firstAudioPins.files[1].path,import.meta.url),'utf8');
 assert.match(journal,/commit\(snapshot, writes\); return true;/);checks++;
 assert.match(journal,/"IN_PROGRESS"\.equals\(state\) \|\| "COMPLETED"\.equals\(state\)\) return false/);checks++;
-assert.match(claims,/if \(!journal.tryStartAudio/);checks++;
+assert.match(claims,/boolean started=journal\.tryStartAudio\(current, claim\.presentation, observation\);requireAttachment\(attached\);\s*if \(!started\) \{\s*claim\.audioCompleted = true;[\s\S]*?throw new VaultFailure\("custodial_provider_audio_already_owned"\)\;\s*\}\s*claim\.audioStarted = true;/);checks++;
 assert.match(claims,/custodial_provider_audio_already_owned/);checks++;
 console.log(JSON.stringify({status:'NATIVE_FIRST_AUDIO_FULL_SOURCE_PASS',checks,native_playback:false,production:false}));
