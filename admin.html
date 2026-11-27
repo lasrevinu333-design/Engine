@@ -667,7 +667,10 @@
       lastRefreshedAt: null,
       isLoading: false,
       refreshTimer: null,
-      managerSession: window.MemphisAuth?.readSession?.() || null,
+      managerSession: null,
+      generation: 0,
+      expiryTimer: null,
+      releaseActionUnverified: false,
       managerSessionVerified: false,
       modalAction: null,
       releaseActionPending: false,
@@ -749,6 +752,13 @@
         if (event.target === els.actionModal && !state.releaseActionPending) closeActionModal();
       });
       els.modalConfirmBtn.addEventListener("click", confirmActionModal);
+      window.addEventListener("memphis:manager-session-changed", () => {
+        if (state.managerSession && window.MemphisAuth.readSession() !== state.managerSession) clearManagerSession();
+      });
+      window.addEventListener("pagehide", () => clearManagerSession());
+      window.addEventListener("pageshow", event => {
+        if (event.persisted) authenticateAndRefresh(false);
+      });
       window.addEventListener("online", () => setConnection("Online", "good"));
       window.addEventListener("offline", () => setConnection("Offline", "warn"));
 
@@ -786,15 +796,17 @@
     }
 
     async function authenticateAndRefresh(interactive) {
-      const ready = await ensureManagerAccess(interactive);
-      if (!ready) {
-        renderLockedState("Manager Hub access is currently unavailable.");
-        return;
-      }
+      clearManagerSession();
+      const generation = state.generation;
       try {
+        const session = await window.MemphisAuth.requireOpsManagerSession({ interactive: false, redirect: true });
+        if (generation !== state.generation || !session || session !== window.MemphisAuth.readSession()) return;
+        state.managerSession = session;
+        scheduleSessionExpiry(session);
         setConnection("Authenticating", "info");
         setMessage("Checking admin access...", "info");
         await apiFetch("/health", { method: "GET" });
+        if (!isCurrentSession(generation)) return;
         state.managerSessionVerified = true;
         setAuthState(true);
         renderReleaseCanaryControls();
@@ -810,8 +822,7 @@
         }
         await refreshAdmin("Manager Hub connected", false);
       } catch (err) {
-        clearManagerSession();
-        renderLockedState(`Admin access could not be verified: ${safeError(err)}`);
+        if (generation === state.generation) clearManagerSession(`Admin access could not be verified: ${safeError(err)}`);
       }
     }
 
@@ -821,7 +832,8 @@
         else renderLockedState("Manager Hub access unavailable.");
         return;
       }
-      if (state.isLoading) return;
+      if (!state.managerSessionVerified || state.isLoading) return;
+      const generation = state.generation;
 
       state.isLoading = true;
       els.refreshBtn.disabled = true;
@@ -829,21 +841,23 @@
       setMessage(message, "info");
 
       try {
-        state.bundle = normalizeBundle(await getAdminBundle());
+        const bundle = await getAdminBundle();
+        if (!isCurrentSession(generation)) return;
+        state.bundle = normalizeBundle(bundle);
         state.lastRefreshedAt = new Date();
         renderAll();
         setConnection(navigator.onLine ? "Connected" : "Offline", navigator.onLine ? "good" : "warn");
         setMessage("Dashboard updated", "good");
       } catch (err) {
-        console.error(err);
-        if (/401|Unauthorized/i.test(safeError(err))) {
-          clearManagerSession();
-          renderLockedState("Manager Hub session rejected. Refresh and try again.");
+        if (!isCurrentSession(generation)) return;
+        if (err.status === 401 || err.status === 403) {
+          clearManagerSession("Manager Hub session rejected. Refresh and try again.");
         } else {
           setConnection("Error", "bad");
           setMessage(`Refresh failed: ${safeError(err)}`, "bad");
         }
       } finally {
+        if (generation !== state.generation) return;
         state.isLoading = false;
         els.refreshBtn.disabled = false;
         els.lastRefreshPill.textContent = `Last refresh: ${state.lastRefreshedAt ? state.lastRefreshedAt.toLocaleString() : "never"}`;
@@ -855,11 +869,12 @@
         method: "POST",
         body: CONFIG.BUNDLE_LIMITS
       });
+      if (!response.data || typeof response.data !== "object" || Array.isArray(response.data)) throw new Error("Admin data was unavailable.");
       return response.data;
     }
 
     function openActionModal(config) {
-      if (!config?.id) return;
+      if (!config?.id || !state.managerSessionVerified || !isCurrentSession(state.generation)) return;
       const actor = getActor();
       if (config.requiresActor !== false && !actor) {
         setMessage("Enter who is performing the action first.", "warn");
@@ -919,10 +934,14 @@
       els.actionModal.classList.remove('show');
       els.actionModal.setAttribute('aria-hidden', 'true');
       els.modalTextarea.value = '';
+      els.modalTicketId.textContent = '';
+      els.modalTitle.textContent = '';
+      els.modalSub.textContent = '';
     }
 
     async function confirmActionModal() {
-      if (!state.modalAction) return;
+      const generation = state.generation;
+      if (!state.modalAction || !state.managerSessionVerified || !isCurrentSession(generation)) return;
       const action = state.modalAction;
       const actor = getActor();
       const notes = els.modalTextarea.value.trim();
@@ -936,6 +955,8 @@
             return;
           }
           state.releaseActionPending = true;
+          state.releaseActionUnverified = true;
+          state.lastReleaseCanaryResult = null;
           els.modalConfirmBtn.disabled = true;
           els.modalCancelBtn.disabled = true;
           renderReleaseCanaryControls();
@@ -949,6 +970,12 @@
               operation_id: action.operationId
             }
           });
+          if (!isCurrentSession(generation)) return;
+          if (response.canary_paused !== (action.releaseAction === "pause_canary") ||
+              !/^KIOSK_(0[2-9]|10)$/.test(response.device_identifier || "") ||
+              !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(response.audit_id || "") ||
+              typeof response.replayed !== "boolean") throw new Error("The requested canary state was not confirmed.");
+          state.releaseActionUnverified = false;
           state.lastReleaseCanaryResult = response;
           closeActionModal();
           renderReleaseCanaryControls();
@@ -966,13 +993,19 @@
               reason: notes || "Manual admin recovery"
             }
           });
+          if (!isCurrentSession(generation)) return;
           closeActionModal();
           await refreshAdmin("Session force-closed", false);
         }
       } catch (err) {
-        setMessage(`${action.confirmText || 'Action'} failed: ${safeError(err)}`, "bad");
+        if (!isCurrentSession(generation)) return;
+        if (err.status === 401 || err.status === 403) {
+          clearManagerSession("Manager Hub session rejected. Refresh and try again.");
+          return;
+        }
+        setMessage(`${action.confirmText || 'Action'} could not be confirmed: ${safeError(err)}`, "bad");
       } finally {
-        if (action.type === 'release-canary') {
+        if (generation === state.generation && action.type === 'release-canary') {
           state.releaseActionPending = false;
           els.modalConfirmBtn.disabled = false;
           els.modalCancelBtn.disabled = false;
@@ -981,32 +1014,50 @@
       }
     }
 
-    async function ensureManagerAccess(interactive = true) {
-      state.managerSession = await window.MemphisAuth.requireOpsManagerSession({ interactive: false, redirect: true });
-      if (state.managerSession) {
-        setAuthState(true);
-        renderReleaseCanaryControls();
-        return true;
-      }
-      if (!interactive) return false;
-      setMessage("Manager Hub access is currently unavailable.", "warn");
+    function isCurrentSession(generation) {
+      if (generation !== state.generation || !state.managerSession) return false;
+      if (state.managerSession === window.MemphisAuth.readSession()) return true;
+      if (generation === state.generation) clearManagerSession();
       return false;
     }
 
-    function clearManagerSession() {
+    function scheduleSessionExpiry(session) {
+      const remaining = Date.parse(session.expires_at) - Date.now();
+      if (!(remaining > 0)) {
+        clearManagerSession();
+        return;
+      }
+      state.expiryTimer = setTimeout(() => {
+        if (state.managerSession === session) scheduleSessionExpiry(session);
+      }, Math.min(remaining, 2147483647));
+    }
+
+    function clearManagerSession(message = "Manager Hub access is currently unavailable.") {
+      state.generation++;
+      clearTimeout(state.expiryTimer);
       state.managerSession = null;
       state.managerSessionVerified = false;
-      // Reset this console only. A failed read must never revoke browser enrollment.
-      setAuthState(false);
-      renderReleaseCanaryControls();
+      state.lastRefreshedAt = null;
+      state.lastReleaseCanaryResult = null;
+      state.releaseActionPending = false;
+      state.releaseActionUnverified = false;
+      state.isLoading = false;
+      els.refreshBtn.disabled = false;
+      els.modalConfirmBtn.disabled = false;
+      els.modalCancelBtn.disabled = false;
+      els.locationSearch.value = "";
+      closeActionModal();
+      renderLockedState(message);
     }
 
     async function apiFetch(path, options = {}) {
+      const generation = state.generation;
       const headers = {
         "Content-Type": "application/json",
         ...(await window.MemphisAuth.opsManagerAuthHeaders()),
         ...(options.headers || {})
       };
+      if (!isCurrentSession(generation)) throw new Error("Console access changed.");
       const response = await fetch(`${CONFIG.ADMIN_API_BASE_URL}${path}`, {
         method: options.method || "GET",
         headers,
@@ -1017,9 +1068,10 @@
       try { payload = text ? JSON.parse(text) : null; } catch { payload = null; }
       if (!response.ok) {
         const message = payload?.error || `HTTP ${response.status}`;
-        throw new Error(message);
+        throw Object.assign(new Error(message), { status: response.status });
       }
-      return payload || { ok: true };
+      if (!payload || payload.ok !== true) throw new Error("The server did not confirm the request.");
+      return payload;
     }
 
     function renderLockedState(message) {
@@ -1095,6 +1147,10 @@
         return;
       }
       const result = state.lastReleaseCanaryResult;
+      if (state.releaseActionUnverified) {
+        els.releaseCanaryStatus.textContent = "The requested release-canary state is unconfirmed.";
+        return;
+      }
       if (!result) {
         els.releaseCanaryStatus.textContent = "No release-canary action has been taken from this console.";
         return;
@@ -1102,7 +1158,7 @@
       const device = String(result.device_identifier || "Configured canary");
       const stateLabel = result.canary_paused === true ? "paused" : "active";
       const replayLabel = result.replayed === true ? " Existing audit record confirmed." : " New audit record created.";
-      els.releaseCanaryStatus.textContent = `${device} is ${stateLabel}.${replayLabel}`;
+      els.releaseCanaryStatus.textContent = `${device} was recorded as ${stateLabel}.${replayLabel}`;
     }
 
     function createOperationId() {
