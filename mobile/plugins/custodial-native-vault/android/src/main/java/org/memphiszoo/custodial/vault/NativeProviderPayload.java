@@ -74,7 +74,7 @@ final class NativeProviderPayload {
             reservedAt = timestamp(get("reservation_at")); validUntil = timestamp(get("valid_until"));
             if (!reservedAt.isBefore(validUntil)) throw invalid();
             String day = get("service_date");
-            if (!day.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") || !LocalDate.parse(day).toString().equals(day)) throw invalid();
+            requireKeyDate(day);
             if (lunch) validateLunch(); else if (event) validateEvent(); else if (message) validateMessage(); else if (schedule) validateSchedule(); else validateLocation();
             // Stable logical identity; changed content at the same identity is a conflict, not a new record.
             recordId = NativeProviderPrincipal.hash(generationId + "\n" + (schedule ? get("source_reservation_id") : jobId) + "\n" + notificationKey);
@@ -244,6 +244,46 @@ final class NativeProviderPayload {
         }
         out.append('"');
     }
+    // A settled summary no longer contains the full payload. Check only the original
+    // key and the identity fields it actually carries. This never authorizes presentation.
+    static void requireRetainedNotificationKey(String key, JSONObject principal) throws Exception {
+        strictText(key, 240, false);
+        if (key.matches("[0-9a-f]{64}")) return; // Lunch
+        String[] p = key.split(":", -1);
+        if (p.length == 2 && "message".equals(p[0])) { uuid(p[1]); return; }
+        if (p.length == 8 && "event".equals(p[0])) {
+            uuid(p[1]); positiveInteger(p[2]); requireKeyDate(p[3]); uuid(p[5]);
+            if (p[4].equals(principal.getString("employee_id"))
+                && positiveInteger(p[6]) == principal.getLong("assignment_epoch")
+                && Arrays.asList("three_days_before","two_days_before","shift_plus_15").contains(p[7])) return;
+            throw invalid();
+        }
+        if (p.length == 8 && "location-visit".equals(p[0])) {
+            requireKeyDate(p[1]); uuid(p[2]); uuid(p[7]);
+            if (!"projection".equals(p[6]) || !p[4].matches("[0-9]{20}")) throw invalid();
+            String cycle = p[4];
+            timestamp(cycle.substring(0,4) + "-" + cycle.substring(4,6) + "-" + cycle.substring(6,8)
+                + "T" + cycle.substring(8,10) + ":" + cycle.substring(10,12) + ":" + cycle.substring(12,14)
+                + "." + cycle.substring(14) + "Z");
+            if (("due_soon".equals(p[3]) && "0".equals(p[5]))
+                || ("overdue".equals(p[3]) && p[5].matches("0|[1-9][0-9]*") && Long.parseLong(p[5]) >= 0)) return;
+            throw invalid();
+        }
+        if ((p.length == 5 && "schedule-ownership".equals(p[0])) || (p.length == 9 && "schedule-departure".equals(p[0]))) {
+            requireKeyDate(p[1]);
+            if (!p[2].equals(principal.getString("employee_id"))) throw invalid();
+            String boundary = p[3] + ":" + p[4];
+            if (p.length == 5 && "09:45".equals(boundary)) return;
+            if (p.length == 9 && !"09:45".equals(boundary) && boundary.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9]")
+                && "projection".equals(p[5]) && "revision".equals(p[7])) { uuid(p[6]); positiveInteger(p[8]); return; }
+        }
+        throw invalid();
+    }
+
+    private static void requireKeyDate(String day) throws VaultFailure {
+        if (!day.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") || !LocalDate.parse(day).toString().equals(day)) throw invalid();
+    }
+
     private static void strictText(String value, int max, boolean lines) throws VaultFailure {
         if (value == null || value.length() > max || !new String(value.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8).equals(value)) throw invalid();
         for (int i = 0; i < value.length(); i++) if (Character.isISOControl(value.charAt(i))

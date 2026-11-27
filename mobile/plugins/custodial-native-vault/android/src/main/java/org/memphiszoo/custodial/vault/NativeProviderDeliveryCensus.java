@@ -56,11 +56,16 @@ final class NativeProviderDeliveryCensus {
                 }
                 if(key.domain==ProviderEnvelopeCrypto.Domain.EVENT){eventShape(key,row,original,originalReferences);events.put(key,row);continue;}
                 if(key.domain==ProviderEnvelopeCrypto.Domain.TOMBSTONE){
-                    exact(row,TOMBSTONE);owner(row,original,originalReferences);NativeProviderJournal.requireCapturedDeliveryTombstone(snapshot,key);
+                    if (row.has("source_reservation_id")) {
+                        String[] fields = Arrays.copyOf(TOMBSTONE, TOMBSTONE.length + 1);
+                        fields[TOMBSTONE.length] = "source_reservation_id";
+                        exact(row, fields);
+                    } else exact(row,TOMBSTONE);
+                    owner(row,original,originalReferences);NativeProviderJournal.requireCapturedDeliveryTombstone(snapshot,key);
                     JSONObject generation=NativeProviderJournal.capturedDeliveryRecord(snapshot,
                         ProviderRecordStore.key(ProviderEnvelopeCrypto.Domain.GENERATION,row.getString("generation_id")));
                     if(!generation.get("token_digest").equals(row.get("token_digest")))throw invalid();
-                    NativeLegacyLineageJournal.hex(row.getString("notification_key"));
+                    NativeProviderPayload.requireRetainedNotificationKey(row.getString("notification_key"), original.json());
                     Set<String> compactedIds=new HashSet<>();var admissions=row.getJSONArray("admissions");
                     for(int i=0;i<admissions.length();i++)compactedIds.add(admissions.getJSONObject(i).getString("event_id"));
                     tombstones.put(key,Set.copyOf(compactedIds));continue;

@@ -23,7 +23,9 @@ public final class NativeProviderDeliveryCensusTest {
         final NativeProviderJournal journal=f.old.provider;
         final NativeProviderPrincipal principal=f.old.principal;
         final NativeProviderPayload payload;
-        Fixture()throws Exception{
+        final String observationTime;
+        Fixture()throws Exception{this(null);}
+        Fixture(Map<String,String> wire)throws Exception{
             JSONObject p=f.old.generation.json().getJSONObject("principal");Map<String,String> data=new TreeMap<>();
             data.put("schema",NativeProviderPayload.SCHEMA);data.put("kind","employee_lunch_coverage");data.put("notification_type","lunch_coverage");
             data.put("generation_id",f.old.generation.generationId);data.put("principal_digest",f.old.generation.principalDigest);data.put("token_digest",f.old.generation.tokenDigest);
@@ -34,16 +36,28 @@ public final class NativeProviderDeliveryCensusTest {
             data.put("channel_id","employee-lunch-coverage");data.put("route","employee-schedule.html?hub=employee");data.put("service_date","2026-09-24");
             data.put("event","start");data.put("loan_id","b".repeat(64));data.put("scheduled_time","12:00");data.put("scheduled_at","2026-09-24T17:00:00.000000Z");
             data.put("coverer_slot_id","staff-slot-2");data.put("projection_id","66000000-0000-4000-8000-000000000001");data.put("document_identity","c".repeat(64));
+            if (wire != null) {
+                Map<String,String> bound = new TreeMap<>(wire);
+                for (String field : new String[]{"generation_id","principal_digest","token_digest",
+                    "receipt_credential_id","receipt_employee_id","receipt_device_id","receipt_assignment_epoch"})
+                    bound.put(field,data.get(field));
+                String key=bound.get("notification_key").replace(wire.get("receipt_employee_id"),bound.get("receipt_employee_id"));
+                if ("employee_event".equals(bound.get("kind"))) key="event:"+bound.get("event_id")+":"+bound.get("event_revision")+":"+
+                    bound.get("service_date")+":"+bound.get("receipt_employee_id")+":"+bound.get("recipient_device_uuid")+":"+
+                    bound.get("receipt_assignment_epoch")+":"+bound.get("notification_kind");
+                bound.put("notification_key",key);data=bound;
+            }
             data.put("content_sha256",NativeProviderPrincipal.hash(NativeProviderPayload.canonical(data,true)));
             payload=NativeProviderPayload.fromInventory(new JSONObject(data));
+            observationTime=wire==null?NOW:canonical(payload.reservedAt.plusNanos(1000));
         }
         NativeProviderJournal.Observation at(String timestamp)throws Exception{
             return NativeProviderTimeTest.observation(timestamp==null?null:Instant.parse(timestamp),1000,7);
         }
         void arrive(String timestamp)throws Exception{journal.recordArrival(principal,payload,at(timestamp));}
-        void admitted()throws Exception{arrive(NOW);}
+        void admitted()throws Exception{arrive(observationTime);}
         NativeProviderJournal.Presentation presentation()throws Exception{return journal.presentation(principal,payload.recordId);}
-        void action(String action)throws Exception{journal.applyPresentationAction(principal,presentation(),action,at(NOW));}
+        void action(String action)throws Exception{journal.applyPresentationAction(principal,presentation(),action,at(observationTime));}
         ProviderRecordStore.Key key(ProviderEnvelopeCrypto.Domain domain,String id){return ProviderRecordStore.key(domain,id);}
         ProviderRecordStore.Key inboxKey(){return key(ProviderEnvelopeCrypto.Domain.INBOX,payload.recordId);}
         JSONObject inbox()throws Exception{return f.record(inboxKey());}
@@ -53,10 +67,16 @@ public final class NativeProviderDeliveryCensusTest {
         void putEvent(String action,JSONObject value)throws Exception{f.put(key(ProviderEnvelopeCrypto.Domain.EVENT,eventId(action)),value);}
         void settle()throws Exception{
             var batch=journal.pendingEvents(principal,16);JSONArray receipts=new JSONArray();
-            for(var event:batch.events.values())receipts.put(event.wire().put("schema",NativeProviderEventReceipts.SCHEMA).put("admitted_state","ACCEPTED")
-                .put("server_received_at","2026-09-24T19:00:00.987654Z").put("replayed",false));
+            for(var event:batch.events.values()){
+                var wire=event.wire();
+                String serverTime=payload.validUntil.isAfter(Instant.parse("2026-09-24T19:00:00Z"))
+                    ?canonical(payload.validUntil.plusSeconds(1)):"2026-09-24T19:00:00.987654Z";
+                receipts.put(wire.put("schema",wire.getString("schema").replace("event.","event-receipt.")).put("admitted_state","ACCEPTED")
+                    .put("server_received_at",serverTime).put("replayed",false));
+            }
+            var batchSchema=new JSONObject(new String(batch.body(),java.nio.charset.StandardCharsets.UTF_8)).getString("schema");
             var response=new AuthorizedResponse(200,Map.of("Content-Type","application/json"),new JSONObject().put("ok",true)
-                .put("data",new JSONObject().put("schema","custodial.native-provider-event-receipts.v2").put("results",receipts)).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                .put("data",new JSONObject().put("schema",batchSchema.replace("events.","event-receipts.")).put("results",receipts)).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             journal.settleEvents(principal,batch,NativeProviderEventReceipts.validateResponse(batch,response));
         }
         NativeVaultProviderReferenceCensus.Observation inspect()throws Exception{
@@ -160,6 +180,76 @@ public final class NativeProviderDeliveryCensusTest {
             var x=new Fixture();x.admitted();var event=x.event("received");
             event.put(field,field.equals("receipt_assignment_epoch")?7:field.equals("record_id")?"not/a/store/key":"wrong");
             x.putEvent("received",event);var value=x.inspect();assertEquals(4,value.providerClassifiedRows);
+        }
+    }
+    private static String canonical(Instant time) {
+        return new java.time.format.DateTimeFormatterBuilder().appendInstant(6).toFormatter().format(time);
+    }
+    @Test public void compactedFamilySummariesKeepTheirOriginalIdentityAndRetentionWindow()throws Exception{
+        var schedule=NativeProviderSchedulePayloadTest.map(NativeProviderSchedulePayloadTest.fixture().getJSONObject("payload"));
+        var departure=new TreeMap<>(schedule);
+        departure.put("schema",NativeProviderPayload.DEPARTURE_SCHEMA);departure.put("boundary_local","09:46");
+        departure.put("source_valid_from","2026-10-08T14:46:00.000000Z");
+        departure.put("notification_key","schedule-departure:"+departure.get("service_date")+":"+departure.get("receipt_employee_id")
+            +":09:46:projection:"+departure.get("projection_id")+":revision:"+departure.get("source_revision"));
+        for(var wire:Arrays.asList(NativeProviderPayloadTest.requiredKind(true),NativeProviderPayloadTest.requiredKind(false),
+                  NativeProviderPayloadTest.location(false,false),NativeProviderPayloadTest.location(true,true),schedule,departure)){
+            var x=new Fixture(wire);x.terminal();
+            String expired=canonical(x.payload.validUntil.plusSeconds(1));
+            assertEquals(wire.get("kind")+" display="+x.inbox().get("display_state")+" audio="+x.inbox().get("audio_state")+
+                " received="+x.event("received").get("state")+" displayed="+x.event("displayed").get("state")+" pendingNav="+x.inbox().get("navigation_pending"),
+                1,x.journal.compactSettledRecords(x.principal,x.at(expired),16));
+            var key=x.key(ProviderEnvelopeCrypto.Domain.TOMBSTONE,x.payload.recordId);
+            var original=x.f.record(key);
+            assertEquals(wire.containsKey("source_reservation_id"),original.has("source_reservation_id"));
+            assertEquals(1,count(x.inspect(),"ORIGINAL_COMPACTED_DEDUPE_SUMMARY_LOCAL_ONLY_NO_RECEIPT_OR_EFFECT_AUTHORITY"));
+            ProviderRecordStoreTest.failure("custodial_provider_payload_expired",()->x.journal.recordArrival(x.principal,x.payload,x.at(expired)));
+            String until=canonical(x.payload.validUntil.plusSeconds(48*3600));
+            assertEquals(until,original.getString("dedupe_until"));
+            assertEquals(0,x.journal.compactSettledRecords(x.principal,x.at(canonical(x.payload.validUntil.plusSeconds(48*3600-1))),16));
+            assertEquals(1,x.journal.compactSettledRecords(x.principal,x.at(until),16));
+        }
+    }
+    @Test public void oldScheduleSummaryWithoutItsDistinctReservationRemainsUnresolvedAndIntact()throws Exception{
+        var wire=NativeProviderSchedulePayloadTest.map(NativeProviderSchedulePayloadTest.fixture().getJSONObject("payload"));
+        var x=new Fixture(wire);x.terminal();String expired=canonical(x.payload.validUntil.plusSeconds(1));
+        x.journal.compactSettledRecords(x.principal,x.at(expired),16);
+        var key=x.key(ProviderEnvelopeCrypto.Domain.TOMBSTONE,x.payload.recordId);
+        var old=x.f.record(key);old.remove("source_reservation_id");x.f.put(key,old);
+        var before=x.f.record(key).toString();
+        assertEquals(0,count(x.inspect(),"ORIGINAL_COMPACTED_DEDUPE_SUMMARY_LOCAL_ONLY_NO_RECEIPT_OR_EFFECT_AUTHORITY"));
+        ProviderRecordStoreTest.failure("custodial_provider_journal_corrupt_preserved",()->x.journal.recordArrival(x.principal,x.payload,x.at(expired)));
+        var sibling=new JSONObject(old.toString());
+        String otherId=NativeProviderPrincipal.hash(sibling.getString("generation_id")+"\n"+sibling.getString("receipt_job_id")
+            +"\n"+sibling.getString("notification_key"));
+        sibling.put("record_id",otherId);
+        for(int i=0;i<sibling.getJSONArray("admissions").length();i++)
+            sibling.getJSONArray("admissions").getJSONObject(i).put("event_id",java.util.UUID.randomUUID().toString());
+        x.f.put(x.key(ProviderEnvelopeCrypto.Domain.TOMBSTONE,otherId),sibling);
+        String until=canonical(x.payload.validUntil.plusSeconds(48*3600));
+        assertEquals(1,x.journal.compactSettledRecords(x.principal,x.at(until),16));
+        assertEquals(0,x.journal.compactSettledRecords(x.principal,x.at(until),16));
+        assertEquals(before,x.f.record(key).toString());
+    }
+    @Test public void originalScheduleSummaryWithMatchingJobStillProvesItsIdentity()throws Exception{
+        var wire=NativeProviderSchedulePayloadTest.map(NativeProviderSchedulePayloadTest.fixture().getJSONObject("payload"));
+        wire.put("source_reservation_id",wire.get("receipt_job_id"));
+        var x=new Fixture(wire);x.terminal();String expired=canonical(x.payload.validUntil.plusSeconds(1));
+        x.journal.compactSettledRecords(x.principal,x.at(expired),16);
+        var key=x.key(ProviderEnvelopeCrypto.Domain.TOMBSTONE,x.payload.recordId);
+        var original=x.f.record(key);original.remove("source_reservation_id");x.f.put(key,original);
+        assertEquals(1,count(x.inspect(),"ORIGINAL_COMPACTED_DEDUPE_SUMMARY_LOCAL_ONLY_NO_RECEIPT_OR_EFFECT_AUTHORITY"));
+        assertEquals(1,x.journal.compactSettledRecords(x.principal,x.at(canonical(x.payload.validUntil.plusSeconds(48*3600))),16));
+    }
+    @Test public void unsupportedAndMalformedKeysCannotClassifyCompactedEvidence()throws Exception{
+        var principal=new Fixture().principal.json();String employee=principal.getString("employee_id");
+        for(String key:new String[]{"future:opaque","message:invalid","event:bad",
+                "schedule-ownership:2026-11-31:"+employee+":09:45",
+                "schedule-ownership:2026-10-08:"+employee+":09:46",
+                "schedule-departure:2026-10-08:"+employee+":09:45:projection:"+employee+":revision:1",
+                "schedule-departure:2026-10-08:"+employee+":12:00:projection:"+employee+":revision:-1",
+                "location-visit:2026-09-24:"+employee+":due_soon:20260924130000123456:1:projection:"+employee}){
+            assertThrows(Exception.class,()->NativeProviderPayload.requireRetainedNotificationKey(key,principal));
         }
     }
     @Test public void reducedTombstoneIsRetainedButDoesNotRecreateMissingPayloadOrCompleteReceiptBodies()throws Exception{

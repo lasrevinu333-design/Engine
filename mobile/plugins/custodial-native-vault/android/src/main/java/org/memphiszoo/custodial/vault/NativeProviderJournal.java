@@ -1146,8 +1146,10 @@ final class NativeProviderJournal {
             for (ProviderRecordStore.Key key : snapshot.keys()) {
                 if (compacted == limit) break;
                 if (key.domain == ProviderEnvelopeCrypto.Domain.TOMBSTONE) {
-                    JSONObject tombstone = requiredTombstone(snapshot, key);
-                    if (!intervalRecord(tombstone)) continue;
+                    JSONObject tombstone = readTombstone(snapshot, key, true);
+                    // An older schedule summary may have lost its reservation. Retain
+                    // those exact bytes while evaluating independent, provable records.
+                    if (tombstone == null || !intervalRecord(tombstone)) continue;
                     if (!"CURRENT".equals(tombstone.get("authority_state")) || !current.same(NativeProviderPrincipal.fromNativeJournal(tombstone.getJSONObject("principal")))) continue;
                     if (NativeProviderTime.authoritativelyReached(observation.bounds, NativeProviderPayload.timestamp(tombstone.getString("dedupe_until")))) { removals.add(key); compacted++; }
                     continue;
@@ -1185,6 +1187,8 @@ final class NativeProviderJournal {
                     .put("content_sha256", payload.contentHash).put("token_digest", payload.tokenDigest).put("receipt_job_id", payload.jobId)
                     .put("notification_key", payload.notificationKey).put("valid_until", payload.get("valid_until"))
                     .put("dedupe_until", canonicalTime(payload.validUntil.plusSeconds(48 * 3600))).put("admissions", admissions);
+                if (payload.get("source_reservation_id") != null)
+                    tombstone.put("source_reservation_id", payload.get("source_reservation_id"));
                 put(writes, tombstoneKey, tombstone); removals.add(key); removals.addAll(ownedEvents); compacted++;
             }
             if (compacted > 0) {
@@ -1194,13 +1198,23 @@ final class NativeProviderJournal {
         });
     }
     private static JSONObject requiredTombstone(ProviderRecordStore.Snapshot snapshot, ProviderRecordStore.Key key) throws Exception {
+        return readTombstone(snapshot, key, false);
+    }
+
+    private static JSONObject readTombstone(ProviderRecordStore.Snapshot snapshot, ProviderRecordStore.Key key,
+                                            boolean retainUnverifiableSchedule) throws Exception {
         JSONObject record = required(snapshot, key);
-        if (record.length() != (intervalRecord(record) ? 14 : 13) || !"EXPIRED_SETTLED".equals(record.get("state")) || !key.id.equals(record.get("record_id"))) throw corrupt();
+        boolean hasSource = record.has("source_reservation_id");
+        if (record.length() != (intervalRecord(record) ? 14 : 13) + (hasSource ? 1 : 0) || !"EXPIRED_SETTLED".equals(record.get("state")) || !key.id.equals(record.get("record_id"))) throw corrupt();
         String generation = NativeLegacyLineageJournal.uuid(record.getString("generation_id")), job = NativeLegacyLineageJournal.uuid(record.getString("receipt_job_id"));
         NativeLegacyLineageJournal.hex(record.getString("content_sha256")); NativeLegacyLineageJournal.hex(record.getString("token_digest"));
         NativeProviderPrincipal.fromNativeJournal(record.getJSONObject("principal"));
-        if (!NativeProviderPrincipal.hash(generation + "\n" + job + "\n" + record.getString("notification_key")).equals(key.id)
-            || !canonicalTime(NativeProviderPayload.timestamp(record.getString("valid_until")).plusSeconds(48 * 3600)).equals(record.get("dedupe_until"))) throw corrupt();
+        String notificationKey = record.getString("notification_key");
+        boolean scheduleKey = notificationKey.startsWith("schedule-ownership:") || notificationKey.startsWith("schedule-departure:");
+        if (hasSource && (!intervalRecord(record) || !scheduleKey))
+            throw corrupt();
+        String identity = hasSource ? NativeLegacyLineageJournal.uuid(record.getString("source_reservation_id")) : job;
+        if (!canonicalTime(NativeProviderPayload.timestamp(record.getString("valid_until")).plusSeconds(48 * 3600)).equals(record.get("dedupe_until"))) throw corrupt();
         org.json.JSONArray rows = record.getJSONArray("admissions"); Set<String> actions = new java.util.HashSet<>(), ids = new java.util.HashSet<>();
         if (rows.length() < 2 || rows.length() > 4) throw corrupt();
         for (int i = 0; i < rows.length(); i++) {
@@ -1209,7 +1223,15 @@ final class NativeProviderJournal {
                 || !actions.add(action) || !ids.add(NativeLegacyLineageJournal.uuid(row.getString("event_id")))) throw corrupt();
             NativeProviderPayload.timestamp(row.getString("server_received_at"));
         }
-        if (!actions.contains("received") || !actions.contains("displayed")) throw corrupt(); return record;
+        if (!actions.contains("received") || !actions.contains("displayed")) throw corrupt();
+        if (!NativeProviderPrincipal.hash(generation + "\n" + identity + "\n" + notificationKey).equals(key.id)) {
+            if (retainUnverifiableSchedule && !hasSource && intervalRecord(record) && scheduleKey) {
+                NativeProviderPayload.requireRetainedNotificationKey(notificationKey, record.getJSONObject("principal"));
+                return null;
+            }
+            throw corrupt();
+        }
+        return record;
     }
 
     /** Call only with an SDK-origin or authenticated inventory payload, under runtime principal fencing.
