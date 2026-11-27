@@ -1088,10 +1088,10 @@ final class CustodialNativeRuntime {
         NativePrivateCustodyFrameReadControl control)throws VaultFailure {
         AndroidRetainedEnrollmentEffects.quiesce(retainedEnrollmentApplication(engine),this,original,control);
     }
-    JSONObject completeExistingRetainedEnrollmentPartition(NativePrivateCustodyFrameReadControl control,String originalOperation)throws VaultFailure {
+    JSONObject completeExistingRetainedEnrollmentPartition(NativePrivateCustodyFrameReadControl control,String originalOperation,String requestedDevice)throws VaultFailure {
         if(control==null||Thread.holdsLock(engine)||Thread.holdsLock(providerCoordinator))throw new VaultFailure(NativeRetainedEnrollmentRealmStore.FAILURE);
         var app=retainedEnrollmentApplication(engine);app.requireStartupPartitionCurrent();control.check();
-        return AndroidPrivateCustodyOwnerRecovery.completeOriginalEnrollmentPartition(application,this,control,originalOperation);
+        return AndroidPrivateCustodyOwnerRecovery.completeOriginalEnrollmentPartition(application,this,control,originalOperation,requestedDevice);
     }
     /** Lifecycle recovery of an already-pending local original, never creation
      * or activation of the private protocol. Native API26 filesystem support

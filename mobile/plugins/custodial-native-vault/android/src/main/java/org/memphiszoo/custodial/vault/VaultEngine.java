@@ -12513,7 +12513,7 @@ final class VaultEngine {
     org.json.JSONObject completeExistingOriginalEnrollmentPartition(
         java.util.Map<String,NativeProtectedNamespaceObservation.Store> readers,NativePrivateCustodyExchangeJournal journal,
         NativePrivateCapsuleFileStore capsules,AndroidProtectedWorkPreferences.HeldOriginalRead held,
-        NativePrivateCustodyFrameReadControl control,CustodialNativeRuntime runtime,String requestedOperation)throws VaultFailure {
+        NativePrivateCustodyFrameReadControl control,CustodialNativeRuntime runtime,String requestedOperation,String requestedDevice)throws VaultFailure {
         if(Thread.holdsLock(this)||runtime==null||runtime.engine!=this||readers==null||journal==null||capsules==null||held==null||control==null)throw retainedFailure();
         CustodialEnrollmentApplication.requireRetainedPartitionSupport();
         NativeOriginalInventoryFinalizationRestoredRead original=null;NativeProtectedNamespaceObservation namespaces=null;
@@ -12522,6 +12522,7 @@ final class VaultEngine {
             synchronized(this){
                 original=readExistingOriginalFinalization(journal,held,control);
                 if(original==null||!original.data.durableCommand||!original.data.operationId.equals(VaultValidation.operationId(requestedOperation)))throw retainedFailure();
+                VaultValidation.requireRequestedDevice(requestedDevice,original.data.deviceId);
                 namespaces=NativeProtectedNamespaceObservation.observeHeldOriginal(readers,held);original.bindNamespace(namespaces);
                 persistence.requireUnambiguousOriginalFinalizationRead(original);
                 var state=persistence.readOriginalInventoryFinalizationSnapshot(original);

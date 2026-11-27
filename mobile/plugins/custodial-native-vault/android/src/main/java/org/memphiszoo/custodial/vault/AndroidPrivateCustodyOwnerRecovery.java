@@ -37,7 +37,7 @@ final class AndroidPrivateCustodyOwnerRecovery {
     /** Explicit finish of one actual v3 durable command. No record is created
      * from DATA; unknown/v2/foreign roots and ambiguous in-process commits deny. */
     static JSONObject completeOriginalEnrollmentPartition(Context context,CustodialNativeRuntime runtime,
-        NativePrivateCustodyFrameReadControl control,String originalOperation)throws VaultFailure {
+        NativePrivateCustodyFrameReadControl control,String originalOperation,String requestedDevice)throws VaultFailure {
         if(context==null||runtime==null||control==null||Thread.holdsLock(runtime.engine))throw new VaultFailure(NativeRetainedEnrollmentRealmStore.FAILURE);
         control.check();Context application=context.getApplicationContext();
         if(application==null||runtime.retainedEnrollmentApplication(runtime.engine)!=application)throw new VaultFailure(NativeRetainedEnrollmentRealmStore.FAILURE);
@@ -48,7 +48,7 @@ final class AndroidPrivateCustodyOwnerRecovery {
             var root=NativePrivateMutationEpochStore.originalContextNoBackupRoot(application);
             var journal=VaultEngine.NativePrivateCustodyExchangeJournal.fromNativeNoBackupRoot(root);
             var capsules=NativePrivateCapsuleFileStore.fromNativeNoBackupRoot(root);
-            return runtime.engine.completeExistingOriginalEnrollmentPartition(readers,journal,capsules,held,control,runtime,originalOperation);
+            return runtime.engine.completeExistingOriginalEnrollmentPartition(readers,journal,capsules,held,control,runtime,originalOperation,requestedDevice);
         }
     }
     /** Explicit native FIRST baseline only. No plugin/startup trigger or caller

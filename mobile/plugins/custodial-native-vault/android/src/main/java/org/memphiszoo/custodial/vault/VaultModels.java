@@ -495,6 +495,12 @@ final class VaultValidation {
 
     private VaultValidation() {}
 
+    static void requireRequestedDevice(String requested, String original) throws VaultFailure {
+        if (requested != null && !deviceId(requested).equals(original)) {
+            throw new VaultFailure("custodial_native_device_binding_mismatch");
+        }
+    }
+
     static String deviceId(String value) throws VaultFailure {
         String clean = value == null ? "" : value.trim();
         java.util.regex.Matcher match = DEVICE.matcher(clean);

@@ -29,6 +29,14 @@ public final class NativeRetainedEnrollmentLifecycleContractTest {
   assertFalse(RetainedEnrollmentMaintenanceReceiver.permitsOriginalSender(35,2000,10020,false));
   assertTrue(RetainedEnrollmentMaintenanceReceiver.permitsOriginalSender(35,2000,10020,true));
  }
+ @Test public void optionalMaintenanceDeviceMustMatchTheOriginalPartition() throws Exception {
+  VaultValidation.requireRequestedDevice(null, "KIOSK_08");
+  VaultValidation.requireRequestedDevice("KIOSK_08", "KIOSK_08");
+  for (String wrong : new String[]{"KIOSK_04", "unknown"}) {
+   try { VaultValidation.requireRequestedDevice(wrong, "KIOSK_08"); fail("foreign selector accepted"); }
+   catch (VaultFailure refused) { assertTrue(refused.code.startsWith("custodial_native_")); }
+  }
+ }
  @Test public void durableCommandKeepsTheOriginalSubMillisecondClockObservation()throws Exception {
   long now=java.time.Instant.parse("2026-11-01T00:00:00Z").toEpochMilli();
   assertEquals("2026-11-01T00:00:00.000123Z",NativeOriginalInventorySeparationApprovalWire.originalCommandObservationInstant(now,123999,now));

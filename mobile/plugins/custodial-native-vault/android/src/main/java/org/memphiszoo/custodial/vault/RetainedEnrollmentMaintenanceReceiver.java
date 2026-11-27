@@ -48,12 +48,12 @@ public final class RetainedEnrollmentMaintenanceReceiver extends BroadcastReceiv
                     VaultValidation.operationId(originalOperation);
                     if(app.findRetainedState(originalOperation,control::check)==null){
                         var runtime=CustodialNativeRuntime.forProtectedHeldOriginalVerification(context,control);
-                        JSONObject result=runtime.completeExistingRetainedEnrollmentPartition(control,originalOperation);
+                        JSONObject result=runtime.completeExistingRetainedEnrollmentPartition(control,originalOperation,device);
                         control.check();if(ordered){pending.setResultCode(-1);pending.setResultData(result.toString());}return;
                     }
                 }
                 try(var retained=NativeLocalEnrollmentRetentionReport.fromNativeApplication(app,control,originalOperation)){
-                    if(device!=null&&!VaultValidation.deviceId(device).equals(retained.deviceForFixedTransport()))throw new VaultFailure("custodial_native_device_binding_mismatch");
+                    VaultValidation.requireRequestedDevice(device,retained.deviceForFixedTransport());
                     JSONObject result;
                     if(report){
                         credential=retained.originalCredentialForFixedTransport();
