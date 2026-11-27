@@ -99,7 +99,7 @@ function referenceCandidates(source) {
   collect(/\bsrcset\s*=\s*["']([^"']+)["']/gi);
   collect(/\burl\(\s*["']?([^"')]+)["']?\s*\)/gi);
   collect(/@import\s+(?:url\(\s*)?["']([^"']+)["']/gi);
-  collect(/\bnew\s+URL\(\s*["'`]([^"'`]+)["'`]/gi);
+  collect(/\bnew\s+(?:URL|Worker|SharedWorker)\(\s*["'`]([^"'`]+)["'`]/gi);
   collect(/\b(?:fetch|importScripts|import)\(\s*["'`]([^"'`]+)["'`]/gi);
   // Required local ES module dependencies, including .mjs. Do not silently
   // omit a mounted display or a static re-export from the exact asset graph.

@@ -617,6 +617,10 @@ try {
     /Missing local runtime reference "missing-runtime\.js" from "index\.html"/,
     'a missing local supported runtime reference must fail manifest verification',
   );
+  for (const constructor of ['Worker','SharedWorker']) {
+    writeFileSync(resolve(missingReferenceRoot,'index.html'), '<script>new '+constructor+'("./events-import-worker.js")</script>');
+    assert.throws(() => discoverRuntimeFiles(missingReferenceRoot), /Missing local runtime reference "events-import-worker\.js"/);
+  }
 } finally {
   rmSync(missingReferenceRoot, { recursive: true, force: true });
 }
