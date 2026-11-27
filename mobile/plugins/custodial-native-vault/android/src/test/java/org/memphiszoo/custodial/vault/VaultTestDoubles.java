@@ -266,6 +266,7 @@ final class FakeTransport implements EnrollmentTransport {
     final AtomicInteger cancelCalls = new AtomicInteger();
     final AtomicInteger removeCalls = new AtomicInteger();
     final AtomicInteger activeCredentialVerificationCalls = new AtomicInteger();
+    volatile char[] lastEnrollmentArgument;
     volatile int loseEnrollAfterSuccess;
     volatile int loseConfirmAfterSuccess;
     volatile int loseCancelAfterSuccess;
@@ -292,6 +293,7 @@ final class FakeTransport implements EnrollmentTransport {
 
     @Override
     public EnrollmentResult enroll(EnrollmentRequest request, char[] enrollmentCode) throws VaultFailure {
+        lastEnrollmentArgument = enrollmentCode;
         enrollCalls.incrementAndGet();
         CountDownLatch started = enrollStarted;
         CountDownLatch release = releaseEnroll;

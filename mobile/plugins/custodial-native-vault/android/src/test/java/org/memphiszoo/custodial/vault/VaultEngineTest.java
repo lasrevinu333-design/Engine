@@ -887,6 +887,34 @@ public final class VaultEngineTest {
     }
 
     @Test
+    public void enrollmentTransportBuffersAreClearedOnEveryDispatchOutcome() throws Exception {
+        for (boolean cancelling : new boolean[]{false, true}) {
+            for (int status : new int[]{503, 400, 409}) {
+                Fixture f = new Fixture();
+                if (cancelling) {
+                    f.transport.failEnrollBeforeIssueNetwork = 1;
+                    expectCode("custodial_native_network_unavailable", () -> f.engine.enroll(OP1, DEVICE, "enrollment", code()));
+                    assertArrayEquals(new char[code().length], f.transport.lastEnrollmentArgument);
+                }
+                f.transport.enrollHttpFailure = status;
+                f.transport.enrollRemoteReason = status == 409 ? "operation_expired" : "request_failed";
+                boolean terminal = status == 409 || (status == 400 && !cancelling);
+                if (cancelling && terminal) {
+                    f.restart().cancelEnrollment(OP1);
+                } else {
+                    expectCode(terminal ? "custodial_native_enrollment_terminal" : "custodial_native_enrollment_failed", () -> {
+                        if (cancelling) f.restart().cancelEnrollment(OP1);
+                        else f.engine.enroll(OP1, DEVICE, "enrollment", code());
+                    });
+                }
+                assertArrayEquals(new char[code().length], f.transport.lastEnrollmentArgument);
+                assertEquals(terminal ? VaultPhase.CANCELLED : VaultPhase.ENROLLMENT_DISPATCHED, f.persistence.current().phase);
+                assertEquals(0, f.transport.issuanceCount.get());
+            }
+        }
+    }
+
+    @Test
     public void enrollmentResponseLossResumesAfterProcessRestartWithOneCredential() throws Exception {
         Fixture fixture = new Fixture();
         fixture.transport.loseEnrollAfterSuccess = 1;

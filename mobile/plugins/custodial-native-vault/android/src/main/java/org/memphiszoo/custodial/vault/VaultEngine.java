@@ -16380,21 +16380,24 @@ final class VaultEngine {
         boolean priorAmbiguity = transition.priorAmbiguity;
         char[] code = cipher.decrypt(dispatched.secret);
         EnrollmentResult received;
-        try { requireOrdinaryVaultAdmission(); }
-        catch (VaultFailure denied) { VaultValidation.wipe(code); throw denied; }
         try {
-            received = transport.enroll(request, code);
-        } catch (VaultFailure remoteFailure) {
-            if (authoritativeNoCredential(remoteFailure, priorAmbiguity)) {
-                localTerminalNoCredential(dispatched);
-                throw new VaultFailure(
-                    "custodial_native_enrollment_terminal",
-                    remoteFailure.httpStatus,
-                    remoteFailure.remoteReason,
-                    remoteFailure
-                );
+            requireOrdinaryVaultAdmission();
+            try {
+                received = transport.enroll(request, code);
+            } catch (VaultFailure remoteFailure) {
+                if (authoritativeNoCredential(remoteFailure, priorAmbiguity)) {
+                    localTerminalNoCredential(dispatched);
+                    throw new VaultFailure(
+                        "custodial_native_enrollment_terminal",
+                        remoteFailure.httpStatus,
+                        remoteFailure.remoteReason,
+                        remoteFailure
+                    );
+                }
+                throw remoteFailure;
             }
-            throw remoteFailure;
+        } finally {
+            VaultValidation.wipe(code);
         }
         try (EnrollmentResult result = received) {
             requireOrdinaryVaultAdmission();
@@ -16469,8 +16472,6 @@ final class VaultEngine {
                 }
                 throw commitError;
             }
-        } finally {
-            VaultValidation.wipe(code);
         }
     }
 
@@ -16588,13 +16589,16 @@ final class VaultEngine {
         EnrollmentRequest request = new EnrollmentRequest(requested.operationId, requested.deviceId, requested.flow);
         char[] code = cipher.decrypt(requested.secret);
         EnrollmentResult received;
-        try { requireOrdinaryVaultAdmission(); }
-        catch (VaultFailure denied) { VaultValidation.wipe(code); throw denied; }
         try {
-            received = transport.enroll(request, code);
-        } catch (VaultFailure remoteFailure) {
-            if (authoritativeNoCredential(remoteFailure, priorAmbiguity)) return localTerminalNoCredential(requested);
-            throw remoteFailure;
+            requireOrdinaryVaultAdmission();
+            try {
+                received = transport.enroll(request, code);
+            } catch (VaultFailure remoteFailure) {
+                if (authoritativeNoCredential(remoteFailure, priorAmbiguity)) return localTerminalNoCredential(requested);
+                throw remoteFailure;
+            }
+        } finally {
+            VaultValidation.wipe(code);
         }
         try (EnrollmentResult result = received) {
             requireOrdinaryVaultAdmission();
@@ -16626,8 +16630,6 @@ final class VaultEngine {
                 ""
             );
             return commitCancellationRequested(latest, cancelling);
-        } finally {
-            VaultValidation.wipe(code);
         }
     }
 
