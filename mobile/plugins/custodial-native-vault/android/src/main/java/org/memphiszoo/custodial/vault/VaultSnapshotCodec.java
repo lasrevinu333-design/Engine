@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** Deterministic, bounded codec for the single SharedPreferences snapshot. */
 final class VaultSnapshotCodec {
     private static final int MAGIC = 0x4d5a5632; // MZV2
+    private static final int RECOVERY_EVIDENCE_VERSION = 3;
     private static final int MAX_SNAPSHOT_BYTES = 64 * 1024;
     private static final int MAX_STRING_BYTES = 16 * 1024;
 
@@ -18,7 +19,7 @@ final class VaultSnapshotCodec {
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             try (DataOutputStream output = new DataOutputStream(bytes)) {
                 output.writeInt(MAGIC);
-                output.writeInt(VaultSnapshot.SCHEMA_VERSION);
+                output.writeInt(state.metadata.scanQuarantineId.isEmpty() ? VaultSnapshot.SCHEMA_VERSION : RECOVERY_EVIDENCE_VERSION);
                 output.writeLong(state.revision);
                 write(output, state.phase.name());
                 write(output, state.secretKind.name());
@@ -30,6 +31,10 @@ final class VaultSnapshotCodec {
                 output.writeLong(state.expiresAtMillis);
                 writeInstallation(output, state.installation);
                 writeMetadata(output, state.metadata);
+                if (!state.metadata.scanQuarantineId.isEmpty()) {
+                    write(output, state.metadata.scanQuarantineId);
+                    write(output, state.metadata.recoveryIssuedAt);
+                }
                 write(output, state.removalOperationId);
                 write(output, state.blockedReason);
                 output.writeBoolean(state.legacyHadBinding);
@@ -48,7 +53,9 @@ final class VaultSnapshotCodec {
     VaultSnapshot decode(byte[] encoded) throws VaultFailure {
         if (encoded == null || encoded.length == 0 || encoded.length > MAX_SNAPSHOT_BYTES) throw corrupt();
         try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(encoded))) {
-            if (input.readInt() != MAGIC || input.readInt() != VaultSnapshot.SCHEMA_VERSION) throw corrupt();
+            if (input.readInt() != MAGIC) throw corrupt();
+            int version = input.readInt();
+            if (version != VaultSnapshot.SCHEMA_VERSION && version != RECOVERY_EVIDENCE_VERSION) throw corrupt();
             long revision = input.readLong();
             VaultPhase phase = enumValue(VaultPhase.class, read(input));
             SecretKind secretKind = enumValue(SecretKind.class, read(input));
@@ -61,7 +68,7 @@ final class VaultSnapshotCodec {
             String flow = read(input);
             long expiresAtMillis = input.readLong();
             InstallationBinding installation = readInstallation(input);
-            EnrollmentMetadata metadata = readMetadata(input);
+            EnrollmentMetadata metadata = readMetadata(input, version);
             String removalOperationId = read(input);
             String blockedReason = read(input);
             boolean legacyHadBinding = input.readBoolean();
@@ -117,8 +124,11 @@ final class VaultSnapshotCodec {
         write(output, metadata.recoveryId);
     }
 
-    private static EnrollmentMetadata readMetadata(DataInputStream input) throws Exception {
-        return new EnrollmentMetadata(read(input), read(input), read(input), read(input), read(input), read(input), read(input));
+    private static EnrollmentMetadata readMetadata(DataInputStream input, int version) throws Exception {
+        EnrollmentMetadata metadata = new EnrollmentMetadata(read(input), read(input), read(input), read(input), read(input), read(input), read(input),
+            version == RECOVERY_EVIDENCE_VERSION ? read(input) : "", version == RECOVERY_EVIDENCE_VERSION ? read(input) : "");
+        if(version == RECOVERY_EVIDENCE_VERSION && metadata.scanQuarantineId.isEmpty()) throw corrupt();
+        return metadata;
     }
 
     private static void write(DataOutputStream output, String value) throws Exception {

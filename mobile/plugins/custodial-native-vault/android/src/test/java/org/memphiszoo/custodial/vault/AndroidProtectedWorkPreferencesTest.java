@@ -2015,7 +2015,7 @@ public final class AndroidProtectedWorkPreferencesTest {
         denied(()->store.preserveUnreadableAuthorityAnchor("KIOSK_08","2026-10-11T13:00:00.000Z"));assertEquals(before,p.disk);assertEquals(commits,p.commits);
     }
     private static final String SCAN_RECOVERY="00000000-0000-4000-8000-000000000094",SCAN_RECORD="offline_scan_journal_quarantine_record:"+SCAN_RECOVERY,SCAN_ACTIVE="offline_scan_journal_quarantine_active",SCAN_LATEST="offline_scan_journal_disposition_latest";
-    private static Preferences preservedScanFixture()throws Exception{
+    static Preferences preservedScanFixture()throws Exception{
         var p=unreadableSource("SCAN");String source=(String)p.disk.get("offline_scan_entries");
         String digest=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(source.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         JSONObject metadata=new JSONObject().put("schema_version","custodial-scan-journal-quarantine.v1").put("state","CORRUPTED").put("preserved",true).put("manager_recovery_required",true)
@@ -2023,7 +2023,7 @@ public final class AndroidProtectedWorkPreferencesTest {
             .put("reason","synthetic corrupt source").put("preserved_at","2026-10-11T12:00:00.000Z");
         p.disk.put(SCAN_RECORD,source);p.disk.put(SCAN_ACTIVE,metadata.toString());p.durableDisk=new HashMap<>(p.disk);return p;
     }
-    private static void resolve(AndroidOfflineAuthorityTimeStore store)throws Exception{store.resolvePreservedScanJournal("00000000-0000-4000-8000-000000000095","KIOSK_08","2026-10-11T13:00:00.000Z");}
+    private static void resolve(AndroidOfflineAuthorityTimeStore store)throws Exception{store.resolvePreservedScanJournal("00000000-0000-4000-8000-000000000095","KIOSK_08","2026-10-11T13:00:00.000Z",(String)store.loadScanJournalQuarantine().get("recovery_id"));}
     @Test public void scanDispositionCommitsSameFourRowOperation()throws Exception{
         var p=preservedScanFixture();Object original=p.disk.get(SCAN_RECORD);var cipher=new TestCipher();var store=new AndroidOfflineAuthorityTimeStore(p.object(),cipher);resolve(store);
         assertEquals(2,p.commits);assertTrue(p.disk.containsKey(WORK_GEN));assertFalse(p.disk.containsKey(WORK_PENDING));assertFalse(p.disk.containsKey(SCAN_ACTIVE));

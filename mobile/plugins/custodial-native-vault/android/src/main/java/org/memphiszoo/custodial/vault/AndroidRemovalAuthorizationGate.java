@@ -30,37 +30,34 @@ final class AndroidRemovalAuthorizationGate implements RemovalAuthorizationGate 
         AtomicReference<Boolean> decision = new AtomicReference<>(false);
         AtomicReference<AlertDialog> dialog = new AtomicReference<>();
         AtomicBoolean completed = new AtomicBoolean();
-        activity.runOnUiThread(() -> {
-            if (completed.get() || activity.isFinishing() || activity.isDestroyed()) {
-                decisionReady.countDown();
-                return;
-            }
-            AlertDialog shown = new AlertDialog.Builder(activity)
-                .setTitle("Remove this phone's enrollment?")
-                .setMessage("Remove " + deviceId + " from Custodial access? Offline work stays on the phone, but server access stops until a manager enrolls it again.")
-                .setNegativeButton("Cancel", (ignored, which) -> {
-                    decision.set(false);
-                    completed.set(true);
-                    decisionReady.countDown();
-                })
-                .setPositiveButton("Remove enrollment", (ignored, which) -> {
-                    decision.set(true);
-                    completed.set(true);
-                    decisionReady.countDown();
-                })
-                .setCancelable(false)
-                .create();
-            shown.setOnDismissListener(ignored -> {
-                if (completed.compareAndSet(false, true)) decisionReady.countDown();
-            });
-            dialog.set(shown);
-            shown.show();
-        });
         try {
+            activity.runOnUiThread(() -> {
+                if (completed.get() || activity.isFinishing() || activity.isDestroyed()) {
+                    decisionReady.countDown();
+                    return;
+                }
+                AlertDialog shown = new AlertDialog.Builder(activity)
+                    .setTitle("Remove this phone's enrollment?")
+                    .setMessage("Remove " + deviceId + " from Custodial access? Offline work stays on the phone, but server access stops until a manager enrolls it again.")
+                    .setNegativeButton("Cancel", (ignored, which) -> {
+                        decision.set(false);
+                        completed.set(true);
+                        decisionReady.countDown();
+                    })
+                    .setPositiveButton("Remove enrollment", (ignored, which) -> {
+                        if (!completed.compareAndSet(false, true)) return;
+                        decision.set(true);
+                        decisionReady.countDown();
+                    })
+                    .setCancelable(false)
+                    .create();
+                shown.setOnDismissListener(ignored -> {
+                    if (completed.compareAndSet(false, true)) decisionReady.countDown();
+                });
+                dialog.set(shown);
+                if (!completed.get()) shown.show();
+            });
             if (!decisionReady.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                completed.set(true);
-                AlertDialog shown = dialog.get();
-                if (shown != null) activity.runOnUiThread(shown::dismiss);
                 throw new VaultFailure("custodial_native_removal_confirmation_timeout");
             }
             return Boolean.TRUE.equals(decision.get());
@@ -68,7 +65,17 @@ final class AndroidRemovalAuthorizationGate implements RemovalAuthorizationGate 
             Thread.currentThread().interrupt();
             throw new VaultFailure("custodial_native_removal_confirmation_interrupted", error);
         } finally {
-            promptActive.set(false);
+            completed.set(true);
+            // Read the dialog on the UI thread after its queued construction.
+            // Release this slot after that exact dialog has retired.
+            activity.runOnUiThread(() -> {
+                try {
+                    AlertDialog shown = dialog.getAndSet(null);
+                    if (shown != null) shown.dismiss();
+                } finally {
+                    promptActive.set(false);
+                }
+            });
         }
     }
 }

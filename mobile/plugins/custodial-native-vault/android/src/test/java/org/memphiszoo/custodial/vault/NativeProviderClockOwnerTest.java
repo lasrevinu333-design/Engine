@@ -32,6 +32,23 @@ public final class NativeProviderClockOwnerTest {
                 settlement.principalDigest,settlement.engineRevision,settlement.providerEpoch);
         }
     }
+    @Test public void advancingOriginalClockReadsKeepExactStoreEpochUntilIndependentCommit()throws Exception {
+        Fixture x=new Fixture(false);
+        NativeProviderClockOwner owner=x.owner();
+        assertTrue(owner.accept(x.settlement));
+        var epoch=x.journal.captureOriginalStoreRead();
+        int originalCommits=x.f.provider.storage.memory.commits;
+        for(int i=0;i<6;i++) {
+            x.elapsed+=5;
+            var now=owner.observeOriginalRead();
+            assertNotNull(now.bounds);
+            assertEquals(x.elapsed,now.elapsedRealtimeMillis);
+            epoch.requireCurrent();
+        }
+        assertEquals(originalCommits,x.f.provider.storage.memory.commits);
+        x.f.provider.journal().captureToken("synthetic-independent-provider-change");
+        assertThrows(VaultFailure.class,epoch::requireCurrent);
+    }
     @Test public void noPinMeansUnknownAndNoDurableSampleDespiteActualAuthenticatedExchange()throws Exception {
         Fixture x=new Fixture(false);Map<String,Object> original=new HashMap<>(x.f.provider.storage.memory.raw);x.profile=null;
         assertFalse(x.owner().accept(x.settlement));assertNull(x.owner().observe().bounds);assertEquals(original,x.f.provider.storage.memory.raw);

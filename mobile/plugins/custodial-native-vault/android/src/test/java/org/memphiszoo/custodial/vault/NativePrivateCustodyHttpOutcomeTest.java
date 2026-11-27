@@ -936,6 +936,39 @@ public final class NativePrivateCustodyHttpOutcomeTest {
             }finally{source.unknown.put(namespace,map);}
         }
     }
+    @Test public void withdrawnFrameAfterHttpResponseCannotAllocateObservation()throws Exception {
+        for(String kind:new String[]{"WRITE","QUERY"})
+        try(var f=new NativePrivateCustodyExchangeTest.GuardedIdentityFixture();var control=new NativePrivateCustodyFrameReadControl()){
+            if(kind.equals("QUERY"))try(var write=f.write(0)){f.engine.fenceOriginalPrivateCustodyExchange(write);}
+            try(var prepared=prepareControlledFirstOriginal(f,kind,control)){
+                var source=f.x.f.x.f.x;
+                String namespace="MemphisZooCustodialNativeVaultV1";
+                var original=source.unknown.get(namespace);
+                var replied=new java.util.concurrent.atomic.AtomicBoolean();
+                var withdrawn=new java.util.concurrent.atomic.AtomicBoolean();
+                var connections=new java.util.ArrayList<Connection>();
+                var http=new NativePrivateCustodyHttp(url->{
+                    var c=new Connection(url);connections.add(c);c.onReply=()->replied.set(true);return c;
+                },f.clock);
+                source.unknown.put(namespace,new java.util.HashMap<String,Object>(original){
+                    @Override public java.util.Set<Map.Entry<String,Object>> entrySet(){
+                        if(replied.get()&&Thread.holdsLock(f.engine)&&withdrawn.compareAndSet(false,true))control.requestCancellation();
+                        return super.entrySet();
+                    }
+                });
+                try{
+                    assertThrows(VaultFailure.class,()->sendControlledFirstOriginal(f,prepared,http,control));
+                    assertTrue(withdrawn.get());assertEquals(1,connections.size());
+                    assertTrue(connections.get(0).sent.size()>0);assertEquals(1,connections.get(0).disconnects);
+                    String prefix=kind.toLowerCase(java.util.Locale.ROOT);
+                    assertTrue(Files.size(f.dir.resolve(prefix+"_unknown-0.bin"))>0);
+                    assertFalse(Files.exists(f.dir.resolve(prefix+"_observation-0.bin")));
+                    assertFalse(Files.exists(f.dir.resolve(prefix+"_observation-0.pending")));
+                    var active=control.getClass().getDeclaredField("active");active.setAccessible(true);assertNull(active.get(control));
+                }finally{source.unknown.put(namespace,original);}
+            }
+        }
+    }
     @Test public void CONTROLLED_FIRST_UNKNOWN_appendSourceCancellationPreventsAllocation()throws Exception {
         for(String kind:new String[]{"WRITE","QUERY"})
         try(var f=new NativePrivateCustodyExchangeTest.GuardedIdentityFixture();var control=new NativePrivateCustodyFrameReadControl()){

@@ -126,6 +126,8 @@ final class EnrollmentMetadata {
     final String employeeId;
     final String employeeName;
     final String recoveryId;
+    final String scanQuarantineId;
+    final String recoveryIssuedAt;
 
     EnrollmentMetadata(
         String credentialId,
@@ -147,6 +149,14 @@ final class EnrollmentMetadata {
         String employeeName,
         String recoveryId
     ) throws VaultFailure {
+        this(credentialId,credentialExpiresAt,resumeExpiresAt,deviceName,employeeId,employeeName,recoveryId,"","");
+    }
+
+    EnrollmentMetadata(String credentialId,String credentialExpiresAt,String resumeExpiresAt,String deviceName,
+        String employeeId,String employeeName,String recoveryId,String scanQuarantineId,String recoveryIssuedAt) throws VaultFailure {
+        this.scanQuarantineId = scanQuarantineId.isEmpty() ? "" : VaultValidation.operationId(scanQuarantineId);
+        this.recoveryIssuedAt = optionalTimestamp(recoveryIssuedAt);
+        if (this.scanQuarantineId.isEmpty() != this.recoveryIssuedAt.isEmpty()) throw new VaultFailure("custodial_native_invalid_enrollment_response");
         this.credentialId = VaultValidation.safeText(credentialId, 160, "custodial_native_invalid_enrollment_response");
         this.credentialExpiresAt = optionalTimestamp(credentialExpiresAt);
         this.resumeExpiresAt = optionalTimestamp(resumeExpiresAt);
@@ -205,12 +215,13 @@ final class EnrollmentMetadata {
             && deviceName.equals(value.deviceName)
             && employeeId.equals(value.employeeId)
             && employeeName.equals(value.employeeName)
-            && recoveryId.equals(value.recoveryId);
+            && recoveryId.equals(value.recoveryId)
+            && scanQuarantineId.equals(value.scanQuarantineId) && recoveryIssuedAt.equals(value.recoveryIssuedAt);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(credentialId, credentialExpiresAt, resumeExpiresAt, deviceName, employeeId, employeeName, recoveryId);
+        return Objects.hash(credentialId, credentialExpiresAt, resumeExpiresAt, deviceName, employeeId, employeeName, recoveryId, scanQuarantineId, recoveryIssuedAt);
     }
 }
 

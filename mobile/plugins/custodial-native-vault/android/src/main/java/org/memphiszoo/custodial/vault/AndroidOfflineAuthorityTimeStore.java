@@ -1361,7 +1361,7 @@ final class AndroidOfflineAuthorityTimeStore implements OfflineAuthorityTime.Off
     public Map<String, Object> resolvePreservedScanJournal(
         String managerRecoveryOperationId,
         String deviceId,
-        String managerRecoveryEnrolledAt
+        String managerRecoveryEnrolledAt, String expectedQuarantineId
     ) throws VaultFailure {
         try {synchronized(WORK_WRITE_LOCK){
             reconcileUncertainWorkWrite();requireWorkAdmission();var observation=preferences.observeReadOnly();
@@ -1373,7 +1373,7 @@ final class AndroidOfflineAuthorityTimeStore implements OfflineAuthorityTime.Off
                 "custodial_native_scan_journal_recovery_refused"
             );
             Map<String, Object> quarantine = loadScanJournalQuarantine();
-            if (quarantine.isEmpty()) {
+            if (quarantine.isEmpty() || !VaultValidation.operationId(expectedQuarantineId).equals(quarantine.get("recovery_id"))) {
                 throw new VaultFailure("custodial_native_scan_journal_recovery_refused");
             }
             String preservedAt = String.valueOf(quarantine.get("preserved_at"));
@@ -1388,7 +1388,8 @@ final class AndroidOfflineAuthorityTimeStore implements OfflineAuthorityTime.Off
             // A recovery credential can resolve only evidence that was already
             // quarantined when that exact manager operation enrolled the phone.
             // A later corruption therefore requires a new manager recovery.
-            if (preservedMillis >= enrolledMillis) {
+            long resolvedMillis = System.currentTimeMillis();
+            if (preservedMillis >= enrolledMillis || enrolledMillis > resolvedMillis) {
                 throw new VaultFailure("custodial_native_scan_journal_recovery_refused");
             }
 
@@ -1425,7 +1426,7 @@ final class AndroidOfflineAuthorityTimeStore implements OfflineAuthorityTime.Off
             disposition.put("manager_recovery_operation_id", operationId);
             disposition.put("device_id", canonicalDeviceId);
             disposition.put("manager_recovery_enrolled_at", enrolledAt);
-            disposition.put("resolved_at", VaultTimestamps.fromEpochMillisExact(System.currentTimeMillis()));
+            disposition.put("resolved_at", VaultTimestamps.fromEpochMillisExact(resolvedMillis));
             disposition.put("replacement_journal_sha256", sha256(protectedReplacement));
             String encodedDisposition = disposition.toString();
 

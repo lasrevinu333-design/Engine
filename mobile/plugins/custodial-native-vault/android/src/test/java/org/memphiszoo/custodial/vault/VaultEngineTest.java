@@ -6,6 +6,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.fail;
 
 import java.nio.charset.StandardCharsets;
@@ -750,6 +751,60 @@ public final class VaultEngineTest {
         fixture.restart().confirmEnrollment(OP2);
         assertEquals(original.safeRecord(), fixture.engine.getState().get("installation"));
         assertEquals(1, fixture.seals.calls.get());
+    }
+
+    @Test public void maximumInventoryManifestVisitsEachChunkOnceFromFreshAndResumedPrefixes()throws Exception {
+        String document="x".repeat(16*1024*1024);
+        String digest=NativeRetainedAttempt.hash(document.getBytes(StandardCharsets.UTF_8));
+        for(int alreadyStored:new int[]{0,256,511,512}){
+            try(var control=new NativePrivateCustodyFrameReadControl();var pieces=new VaultEngine.NativeInventoryManifestPieces(document)){
+                assertEquals(digest,pieces.sha256);assertEquals(512,pieces.count);
+                int reads=0,writes=0;
+                while(pieces.nextIndex()<pieces.count){
+                    control.check();int index=pieces.nextIndex();
+                    byte[] copy=pieces.piece(index);assertEquals(32768,copy.length);assertEquals('x',copy[0]);
+                    if(index<alreadyStored)reads++;else writes++;
+                    copy[0]=0;
+                    pieces.observed(index,"request-"+index,null,"response-"+index);
+                }
+                assertEquals(alreadyStored,reads);assertEquals(512-alreadyStored,writes);
+                for(int i=0;i<pieces.count;i++){
+                    control.check();assertEquals("request-"+i,pieces.observedHash(i,0));assertEquals("response-"+i,pieces.observedHash(i,2));
+                }
+                assertEquals('x',pieces.piece(0)[0]);assertEquals(digest,pieces.sha256);
+                assertThrows(VaultFailure.class,()->pieces.observed(0,"old",null,"duplicate"));control.check();
+            }
+        }
+    }
+
+    @Test public void activeManagerRecoveryUsesOriginalOperationAndExactQuarantineAcrossCodecRestart() throws Exception {
+        Fixture f=activeFixture();
+        InstallationBinding first=f.persistence.current().installation;
+        var preferences=AndroidProtectedWorkPreferencesTest.preservedScanFixture();
+        var store=new AndroidOfflineAuthorityTimeStore(preferences.object(),new TestCipher());
+        var quarantine=store.loadScanJournalQuarantine();
+        String quarantineId=(String)quarantine.get("recovery_id");
+        Object original=preferences.disk.get(quarantine.get("quarantine_key"));
+        f.cipher.makeUnreadable(f.persistence.current().secret);
+        f.transport.scanQuarantineId=quarantineId;
+        f.transport.recoveryIssuedAt="2026-10-11T13:00:00.000Z";
+        f.engine.enroll(OP2,DEVICE,"recovery",code());
+        f.engine.completeLocalBinding(OP2);
+        f.engine.confirmEnrollment(OP2);
+        var codec=new VaultSnapshotCodec();
+        assertEquals(f.persistence.current(),codec.decode(codec.encode(f.persistence.current())));
+        assertEquals(first,f.persistence.current().installation);
+        assertEquals(quarantineId,f.persistence.current().metadata.scanQuarantineId);
+        var before=new java.util.HashMap<>(preferences.disk);
+        assertThrows(VaultFailure.class,()->store.resolvePreservedScanJournal(OP2,DEVICE,f.transport.recoveryIssuedAt,OP1));
+        assertThrows(VaultFailure.class,()->store.resolvePreservedScanJournal(OP2,DEVICE,"2026-10-11T12:00:00.000Z",quarantineId));
+        assertEquals(before,preferences.disk);
+        var disposition=f.restart().resolveRecoveredScanQuarantine(store);
+        assertEquals(OP2,disposition.get("manager_recovery_operation_id"));
+        assertEquals(Instant.parse(f.transport.recoveryIssuedAt),Instant.parse((String)disposition.get("manager_recovery_enrolled_at")));
+        assertEquals(original,preferences.disk.get(quarantine.get("quarantine_key")));
+        assertTrue(store.loadScanEntries().isEmpty());
+        assertEquals(first,f.persistence.current().installation);
     }
 
     @Test

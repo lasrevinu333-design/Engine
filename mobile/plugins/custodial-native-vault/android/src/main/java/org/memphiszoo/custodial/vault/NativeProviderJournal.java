@@ -1586,6 +1586,10 @@ final class NativeProviderJournal {
     }
     Observation clockObservation(NativeProviderPrincipal current,long engineRevision,NativeProviderTime.Profile profile,
         NativeProviderTime.Platform platform,NativeProviderClockExchange.Point point) throws VaultFailure {
+        return clockObservation(current,engineRevision,profile,platform,point,true);
+    }
+    Observation clockObservation(NativeProviderPrincipal current,long engineRevision,NativeProviderTime.Profile profile,
+        NativeProviderTime.Platform platform,NativeProviderClockExchange.Point point,boolean persistAdvance) throws VaultFailure {
         return transition(() -> {
             Observation unknown=new Observation(null,point.elapsedMillis,point.bootCount);
             ProviderRecordStore.Snapshot snapshot=store.load();JSONObject meta=metadata(snapshot);requireAvailable(meta,current);
@@ -1606,7 +1610,7 @@ final class NativeProviderJournal {
                 record.put("state","REFRESH_REQUIRED").put("last_observed_elapsed_ms",point.elapsedMillis).put("last_observed_boot_count",point.bootCount);
                 Map<ProviderRecordStore.Key,char[]> writes=new HashMap<>();put(writes,key,record);commit(snapshot,writes);return unknown;
             }
-            if(point.elapsedMillis>number(record,"last_observed_elapsed_ms")){
+            if(persistAdvance&&point.elapsedMillis>number(record,"last_observed_elapsed_ms")){
                 record.put("last_observed_elapsed_ms",point.elapsedMillis);Map<ProviderRecordStore.Key,char[]> writes=new HashMap<>();put(writes,key,record);commit(snapshot,writes);
             }
             return new Observation(bounds,point.elapsedMillis,point.bootCount);

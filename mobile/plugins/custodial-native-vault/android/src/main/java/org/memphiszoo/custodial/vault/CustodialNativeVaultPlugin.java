@@ -1443,20 +1443,7 @@ public final class CustodialNativeVaultPlugin extends Plugin {
         synchronized (scanEntries) {
             if (scanJournalReady) return;
             try {
-                Map<String, Object> state = engine.getState();
-                Object installationValue = state.get("installation");
-                if (!Boolean.TRUE.equals(state.get("active"))
-                    || !"recovery".equals(state.get("active_enrollment_flow"))
-                    || !(installationValue instanceof Map)) return;
-                Map<?, ?> installation = (Map<?, ?>) installationValue;
-                String operationId = String.valueOf(state.get("active_enrollment_operation_id"));
-                String deviceId = String.valueOf(installation.get("device_id"));
-                String enrolledAt = String.valueOf(installation.get("enrolled_at"));
-                Map<String, Object> disposition = offlineAuthorityStore.resolvePreservedScanJournal(
-                    operationId,
-                    deviceId,
-                    enrolledAt
-                );
+                Map<String, Object> disposition = engine.resolveRecoveredScanQuarantine(offlineAuthorityStore);
                 Map<String, Map<String, Object>> replacement = offlineAuthorityStore.loadScanEntries();
                 if (!replacement.isEmpty()) {
                     throw new VaultFailure("custodial_native_scan_journal_recovery_failed");

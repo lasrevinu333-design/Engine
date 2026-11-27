@@ -801,7 +801,7 @@ final class CustodialNativeRuntime {
         offlineStore = new AndroidOfflineAuthorityTimeStore(application);
         engine = new VaultEngine(
             new SharedPreferencesVaultPersistence(application, new VaultSnapshotCodec()),
-            new AndroidKeystoreCipher(), new HttpsEnrollmentTransport(),
+            new AndroidKeystoreCipher(), new HttpsEnrollmentTransport(offlineStore),
             new AndroidLegacyVaultSource(application, clock), new SecureInstallationSealGenerator(), clock,offlineStore);
         offlineTime = new OfflineAuthorityTime(offlineStore, new OfflineAuthorityTime.MonotonicClock() {
             @Override public long now() { return SystemClock.elapsedRealtime(); }

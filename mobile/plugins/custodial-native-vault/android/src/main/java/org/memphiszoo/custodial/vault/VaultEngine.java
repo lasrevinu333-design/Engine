@@ -11616,6 +11616,34 @@ final class VaultEngine {
     /** One original registration request, AFTER the live first-write UNKNOWN.
      * This type is not a sender, receipt, accepted inventory or ACK. No restored
      * record, DATA parser or absent marker can construct it. */
+    /** Invocation-local manifest bytes and authenticated receipt hashes. Each
+     * fresh or resumed owner starts at zero. Only closed-over validated
+     * journal observations let the publication advance this index. */
+    static final class NativeInventoryManifestPieces implements AutoCloseable {
+        private byte[] bytes;
+        final int length,count;
+        final String sha256;
+        private final java.util.List<String[]> observed=new java.util.ArrayList<>();
+        NativeInventoryManifestPieces(String document)throws VaultFailure {
+            bytes=document.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            length=bytes.length;
+            if(length==0||length>16*1024*1024){close();throw retainedFailure();}
+            sha256=NativeRetainedAttempt.hash(bytes);
+            count=(length+32767)/32768;
+        }
+        int nextIndex(){return observed.size();}
+        byte[] piece(int index)throws VaultFailure {
+            if(bytes==null||index<0||index>=count)throw retainedFailure();
+            return java.util.Arrays.copyOfRange(bytes,index*32768,Math.min(length,(index+1)*32768));
+        }
+        void observed(int index,String request,String unknown,String response)throws VaultFailure {
+            if(bytes==null||index!=nextIndex()||index>=count||request==null||response==null)throw retainedFailure();
+            observed.add(new String[]{request,unknown,response});
+        }
+        String observedHash(int index,int kind){return observed.get(index)[kind];}
+        @Override public void close(){if(bytes!=null)java.util.Arrays.fill(bytes,(byte)0);bytes=null;observed.clear();}
+    }
+
     /** Actual warm original issuer + exact saved parent choose ALL manifest
      * bytes and fixed journal slots. No body, index, identity or signer is
      * supplied by a plugin or manager JSON. Local persistence is NOT an ACK. */
@@ -11631,7 +11659,7 @@ final class VaultEngine {
         private final String parentDocument,parentDisk,parentSha,parentBodySha,manifestSha;
         private final int count;
         private final boolean readOnly;
-        private byte[] manifest;
+        private NativeInventoryManifestPieces manifest;
         private NativePrivateCustodyExchangeJournal.Stored frame;
         private NativeOriginalInventoryManifestChunk activeChunk;
         private boolean closed,refused,selected,allObserved;
@@ -11663,9 +11691,8 @@ final class VaultEngine {
                     }else originalArguments=false;
                 }
                 String document=original.originalManifestForOwningRegistration(originalArguments);
-                manifest=document.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                if(manifest.length<1||manifest.length>16777216)throw retainedFailure();
-                manifestSha=NativeRetainedAttempt.hash(manifest);count=(manifest.length+32767)/32768;
+                manifest=new NativeInventoryManifestPieces(document);
+                manifestSha=manifest.sha256;count=manifest.count;
                 var header=new org.json.JSONObject().put("inventory_native_request_id",original.nativeId)
                     .put("registration_request_body_sha256",parentBodySha).put("intent_document_sha256",original.intentDocumentSha)
                     .put("intent_disk_sha256",original.intentDiskSha).put("request_document_sha256",parentSha)
@@ -11704,8 +11731,7 @@ final class VaultEngine {
         void requireCurrent()throws VaultFailure {
             try{
                 if(!Thread.holdsLock(owner)||closed||refused||manifest==null||frame==null||original.owner!=owner
-                    ||!original.manifestTaken||original.original.read.plan!=plan||original.original.read.journal!=journal
-                    ||!manifestSha.equals(NativeRetainedAttempt.hash(manifest)))throw retainedFailure();
+                    ||!original.manifestTaken||original.original.read.plan!=plan||original.original.read.journal!=journal)throw retainedFailure();
                 original.requireCurrent();var parent=retained.originalForOwningDispatch(original);
                 if(!parentDocument.equals(parent.document)||!parentDisk.equals(parent.diskSha256)||!parentSha.equals(parent.documentSha256))throw retainedFailure();
                 sameStored(NativePrivateCustodyExchangeJournal.Kind.INVENTORY_FRAME,0,frame);
@@ -11717,15 +11743,33 @@ final class VaultEngine {
          * UNKNOWN/observation files exist (the journal checks under its lock). */
         private NativeOriginalInventoryManifestChunk next()throws VaultFailure {
             requireCurrent();if(selected||readOnly)throw retainedFailure();selected=true;
-            for(int i=0;i<count;i++){
+            for(int i=manifest.nextIndex();i<count;i++){
                 NativeOriginalInventoryManifestChunk chunk=null;
                 try{
                     chunk=new NativeOriginalInventoryManifestChunk(this,i);
                     if(chunk.observation==null){activeChunk=chunk;return chunk;}
-                    chunk.requireOriginalObservation();chunk.close();chunk=null;
+                    recordObserved(chunk);chunk.close();chunk=null;
                 }finally{if(chunk!=null&&chunk.observation!=null)chunk.close();}
             }
+            requireCurrent();
+            for(int i=0;i<manifest.nextIndex();i++){
+                original.original.control.check();
+                requireObservedHash(i,NativePrivateCustodyExchangeJournal.Kind.INVENTORY_CHUNK,manifest.observedHash(i,0));
+                requireObservedHash(i,NativePrivateCustodyExchangeJournal.Kind.INVENTORY_UNKNOWN,manifest.observedHash(i,1));
+                requireObservedHash(i,NativePrivateCustodyExchangeJournal.Kind.INVENTORY_OBSERVATION,manifest.observedHash(i,2));
+            }
             requireCurrent();allObserved=true;return null;
+        }
+        private void requireObservedHash(int index,NativePrivateCustodyExchangeJournal.Kind kind,String expected)throws VaultFailure {
+            try(var row=journal.read(plan,kind,index)){
+                if(expected==null){if(row!=null)throw retainedFailure();return;}
+                if(row==null||!"COMMITTED".equals(row.phase)||!expected.equals(row.diskSha))throw retainedFailure();
+            }
+        }
+        private void recordObserved(NativeOriginalInventoryManifestChunk chunk)throws VaultFailure {
+            if(chunk.publication!=this||chunk.index!=manifest.nextIndex())throw retainedFailure();
+            chunk.requireOriginalObservation();
+            manifest.observed(chunk.index,chunk.stored.diskSha,chunk.unknown==null?null:chunk.unknown.diskSha,chunk.observation.diskSha);
         }
         private org.json.JSONObject completedLocalObservation()throws VaultFailure {
             requireCurrent();if(!allObserved)throw retainedFailure();
@@ -11738,7 +11782,7 @@ final class VaultEngine {
         }
         @Override public void close(){synchronized(owner){closed=true;if(activeChunk!=null)activeChunk.close();activeChunk=null;
             if(frame!=null)frame.close();frame=null;
-            if(manifest!=null)java.util.Arrays.fill(manifest,(byte)0);manifest=null;}}
+            if(manifest!=null)manifest.close();manifest=null;}}
     }
 
     static final class NativeOriginalInventoryManifestChunk implements AutoCloseable {
@@ -11754,7 +11798,7 @@ final class VaultEngine {
             char[] credential=null;byte[] piece=null,expected=null;AuthorizedRequest unsigned=null;
             try{
                 publication.requireCurrent();if(index<0||index>=publication.count)throw retainedFailure();
-                piece=java.util.Arrays.copyOfRange(publication.manifest,index*32768,Math.min(publication.manifest.length,(index+1)*32768));
+                piece=publication.manifest.piece(index);
                 var source=publication.original;String pieceSha=NativeRetainedAttempt.hash(piece);
                 purposeBinding=NativeRetainedAttempt.hash(String.join("\n",NativeOriginalInventoryManifestPublication.PURPOSE_VERSION,
                     source.nativeId,publication.parentBodySha,source.intentDocumentSha,source.intentDiskSha,publication.manifestSha,
@@ -11974,7 +12018,10 @@ final class VaultEngine {
             for(int i=0;i<=publication.count;i++){
                 NativeOriginalInventoryManifestChunk selected;
                 synchronized(this){control.check();selected=publication.next();if(selected==null)return publication.completedLocalObservation();}
-                try(var piece=selected){exchangeOriginalInventoryManifestPiece(publication,piece,http,control);}
+                try(var piece=selected){
+                    exchangeOriginalInventoryManifestPiece(publication,piece,http,control);
+                    synchronized(this){control.check();publication.recordObserved(piece);}
+                }
             }
             throw retainedFailure();
         }finally{if(publication!=null)publication.close();}
@@ -14425,7 +14472,7 @@ final class VaultEngine {
                         .put("http_status",response.status).put("response_bytes",bytes.length).put("response_sha256",NativeRetainedAttempt.hash(bytes))
                         .put("response_base64",java.util.Base64.getEncoder().encodeToString(bytes)).put("response_observed_at",VaultTimestamps.fromEpochMillisExact(clock.nowMillis()))
                         .put("state","HTTP_RESPONSE_UNVERIFIED_NOT_ACK");
-                observation=prepared.journal.appendAbsent(prepared.plan,kind,prepared.index,doc.toString());
+                observation=prepared.journal.appendAbsent(prepared.plan,kind,prepared.index,doc.toString(),control);
                 if(observation==null||!"COMMITTED".equals(observation.phase))throw retainedFailure();
                 validatePrivateCustodyObservation(prepared,observation);
                 dispatch.requireCurrent();
@@ -16895,6 +16942,16 @@ final class VaultEngine {
         return VaultCollections.copyMap(result);
     }
 
+    synchronized Map<String,Object> resolveRecoveredScanQuarantine(OfflineAuthorityTime.OfflineAuthorityTimeStore store)throws VaultFailure {
+        requireOrdinaryVaultAdmission();
+        VaultSnapshot state=persistence.load();
+        if(state.phase!=VaultPhase.ACTIVE||!"recovery".equals(state.flow)||state.installation==null
+            ||state.metadata.scanQuarantineId.isEmpty()||!Boolean.TRUE.equals(getState().get("active")))
+            throw new VaultFailure("custodial_native_scan_journal_recovery_refused");
+        requireOrdinaryVaultAdmission();
+        if(!state.equals(persistence.load()))throw concurrent();
+        return store.resolvePreservedScanJournal(state.operationId,state.deviceId,state.metadata.recoveryIssuedAt,state.metadata.scanQuarantineId);
+    }
     private static void validateEnrollmentResult(EnrollmentRequest request, EnrollmentResult result) throws VaultFailure {
         if (
             !request.operationId.equals(result.operationId)

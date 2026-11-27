@@ -84,6 +84,7 @@ final class NativeProviderRuntimeOwner implements NativeProviderRemovalCoordinat
         final String planReadId,semanticDigest,targetDigest;
         private final java.util.List<OriginalJobFact> facts;private final java.util.List<String> bindings;
         private NativeProviderAuthority.Current current;private long revision;
+        private NativeProviderJournal.Observation previousTime;
         private NativeProviderAudioSequence.OrdinaryIdleRead idle;private NativeProviderJournal.OrdinaryReadFence journalRead;
         private ProviderRecordStore.RetainedNativeRead originalStoreRead;private boolean claimed,valid;
         private OrdinaryOriginalJobRead(CustodialNativeRuntime runtime,NativeProviderPrincipal principal,String planReadId,String semanticDigest,
@@ -157,11 +158,19 @@ final class NativeProviderRuntimeOwner implements NativeProviderRemovalCoordinat
         }catch(VaultFailure unavailable){throw unavailable;}catch(Exception unavailable){throw originalJobUnavailable();}
     }
     private NativeProviderJournal.Observation originalJobCurrent(NativeProviderJournal.Presentation presentation)throws VaultFailure {
+        return originalJobCurrent(presentation,null);
+    }
+    private NativeProviderJournal.Observation originalJobCurrent(NativeProviderJournal.Presentation presentation,OrdinaryOriginalJobRead read)throws VaultFailure {
         NativeProviderAuthority.Current current=currentLocked();
         if(!presentation.principal.same(current.principal))throw originalJobUnavailable();journal.requirePresentationCurrent(current.principal,presentation);
         try{if(!journal.presentation(current.principal,presentation.payload.recordId).record().isNull("acknowledged_event_id"))throw originalJobUnavailable();}
         catch(VaultFailure unavailable){throw unavailable;}catch(Exception unavailable){throw originalJobUnavailable();}
-        NativeProviderJournal.Observation now=clock.observe();
+        NativeProviderJournal.Observation now=read==null?clock.observe():clock.observeOriginalRead();
+        if(read!=null){
+            var previous=read.previousTime;
+            if(previous!=null&&(now.bootCount!=previous.bootCount||now.elapsedRealtimeMillis<previous.elapsedRealtimeMillis))throw originalJobUnavailable();
+            read.previousTime=now;
+        }
         if(!NativeProviderTime.live(now.bounds,presentation.payload.reservedAt,presentation.payload.validUntil))throw originalJobUnavailable();
         return now;
     }
@@ -186,10 +195,10 @@ final class NativeProviderRuntimeOwner implements NativeProviderRemovalCoordinat
                 ||!fact.policy.voice.equals(policy.voice)||fact.policy.rateMilli!=policy.rateMilli
                 ||!fact.policy.toneSha256.equals(policy.toneSha256)||!fact.policy.evidenceSha256.equals(policy.evidenceSha256))throw originalJobUnavailable();
             if(ordinaryOriginalFacts.get(fact.presentation.payload.recordId)!=fact||!read.principal.same(fact.presentation.principal))throw originalJobUnavailable();
-            NativeProviderJournal.OriginalAudioState completed=journal.observeOriginalAudioCompletion(read.principal,fact.presentation,originalJobCurrent(fact.presentation));
+            NativeProviderJournal.OriginalAudioState completed=journal.observeOriginalAudioCompletion(read.principal,fact.presentation,originalJobCurrent(fact.presentation,read));
             if(completed.admissionOrdinal!=fact.originalAttempt.admissionOrdinal
                 ||!completed.registrationId.equals(fact.originalAttempt.registrationId))throw originalJobUnavailable();
-            display.requireOriginalDisplayed(read.principal,fact.presentation,()->originalJobCurrent(fact.presentation));
+            display.requireOriginalDisplayed(read.principal,fact.presentation,()->originalJobCurrent(fact.presentation,read));
         }
         current=currentLocked();if(!read.principal.same(current.principal))throw originalJobUnavailable();
         // Capture last, AFTER every callback-bearing original observation.

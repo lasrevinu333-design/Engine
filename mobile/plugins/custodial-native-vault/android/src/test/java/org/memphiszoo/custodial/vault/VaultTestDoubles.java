@@ -277,6 +277,7 @@ final class FakeTransport implements EnrollmentTransport {
     volatile ActiveCredentialStatus activeCredentialStatus = ActiveCredentialStatus.ACCEPTED;
     volatile int activeCredentialVerificationHttpFailure;
     volatile int failEnrollBeforeIssueNetwork;
+    String scanQuarantineId="",recoveryIssuedAt="";
     volatile long resumeTtlMillis = 20L * 60L * 1000L;
     String legacyCredential = "legacy-device-credential";
     String legacyDeviceId = "KIOSK_02";
@@ -493,7 +494,7 @@ final class FakeTransport implements EnrollmentTransport {
                     Instant.ofEpochMilli(clock.now + resumeTtlMillis).toString(),
                     operation.deviceId + " phone",
                     "employee-1",
-                    "Employee One"
+                    "Employee One", "", scanQuarantineId, recoveryIssuedAt
                 ),
                 replayed
             );

@@ -29,36 +29,33 @@ final class AndroidCancellationAuthorizationGate implements CancellationAuthoriz
         AtomicReference<Boolean> decision = new AtomicReference<>(false);
         AtomicReference<AlertDialog> dialog = new AtomicReference<>();
         AtomicBoolean completed = new AtomicBoolean();
-        activity.runOnUiThread(() -> {
-            if (completed.get() || activity.isFinishing() || activity.isDestroyed()) {
-                ready.countDown();
-                return;
-            }
-            AlertDialog shown = new AlertDialog.Builder(activity)
-                .setTitle("Cancel this enrollment?")
-                .setMessage("Cancel the pending enrollment for " + deviceId + "? Any staged server credential will be revoked. Offline work stays on the phone.")
-                .setNegativeButton("Keep enrollment", (ignored, which) -> {
-                    completed.set(true);
-                    ready.countDown();
-                })
-                .setPositiveButton("Cancel enrollment", (ignored, which) -> {
-                    decision.set(true);
-                    completed.set(true);
-                    ready.countDown();
-                })
-                .setCancelable(false)
-                .create();
-            shown.setOnDismissListener(ignored -> {
-                if (completed.compareAndSet(false, true)) ready.countDown();
-            });
-            dialog.set(shown);
-            shown.show();
-        });
         try {
+            activity.runOnUiThread(() -> {
+                if (completed.get() || activity.isFinishing() || activity.isDestroyed()) {
+                    ready.countDown();
+                    return;
+                }
+                AlertDialog shown = new AlertDialog.Builder(activity)
+                    .setTitle("Cancel this enrollment?")
+                    .setMessage("Cancel the pending enrollment for " + deviceId + "? Any staged server credential will be revoked. Offline work stays on the phone.")
+                    .setNegativeButton("Keep enrollment", (ignored, which) -> {
+                        completed.set(true);
+                        ready.countDown();
+                    })
+                    .setPositiveButton("Cancel enrollment", (ignored, which) -> {
+                        if (!completed.compareAndSet(false, true)) return;
+                        decision.set(true);
+                        ready.countDown();
+                    })
+                    .setCancelable(false)
+                    .create();
+                shown.setOnDismissListener(ignored -> {
+                    if (completed.compareAndSet(false, true)) ready.countDown();
+                });
+                dialog.set(shown);
+                if (!completed.get()) shown.show();
+            });
             if (!ready.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                completed.set(true);
-                AlertDialog shown = dialog.get();
-                if (shown != null) activity.runOnUiThread(shown::dismiss);
                 throw new VaultFailure("custodial_native_cancellation_confirmation_timeout");
             }
             return Boolean.TRUE.equals(decision.get());
@@ -66,7 +63,17 @@ final class AndroidCancellationAuthorizationGate implements CancellationAuthoriz
             Thread.currentThread().interrupt();
             throw new VaultFailure("custodial_native_cancellation_confirmation_interrupted", error);
         } finally {
-            promptActive.set(false);
+            completed.set(true);
+            // Read the dialog on the UI thread after its queued construction.
+            // Release this slot after that exact dialog has retired.
+            activity.runOnUiThread(() -> {
+                try {
+                    AlertDialog shown = dialog.getAndSet(null);
+                    if (shown != null) shown.dismiss();
+                } finally {
+                    promptActive.set(false);
+                }
+            });
         }
     }
 }

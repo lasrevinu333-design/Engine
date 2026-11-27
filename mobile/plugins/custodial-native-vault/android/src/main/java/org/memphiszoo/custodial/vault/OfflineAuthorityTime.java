@@ -643,7 +643,7 @@ final class OfflineAuthorityTime {
         default Map<String, Object> resolvePreservedScanJournal(
             String managerRecoveryOperationId,
             String deviceId,
-            String managerRecoveryEnrolledAt
+            String managerRecoveryEnrolledAt, String expectedQuarantineId
         ) throws VaultFailure {
             return java.util.Collections.emptyMap();
         }

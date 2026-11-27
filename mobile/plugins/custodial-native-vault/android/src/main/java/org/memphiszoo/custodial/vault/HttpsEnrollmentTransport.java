@@ -46,14 +46,24 @@ final class HttpsEnrollmentTransport implements EnrollmentTransport {
     );
     private final VaultClock clock;
     private final RequestIdGenerator requestIds;
+    private final OfflineAuthorityTime.OfflineAuthorityTimeStore scanStore;
 
     HttpsEnrollmentTransport() {
         this(System::currentTimeMillis, () -> UUID.randomUUID().toString());
     }
 
     HttpsEnrollmentTransport(VaultClock clock, RequestIdGenerator requestIds) {
+        this(clock,requestIds,null);
+    }
+
+    HttpsEnrollmentTransport(OfflineAuthorityTime.OfflineAuthorityTimeStore scanStore) {
+        this(System::currentTimeMillis, () -> UUID.randomUUID().toString(), scanStore);
+    }
+
+    private HttpsEnrollmentTransport(VaultClock clock, RequestIdGenerator requestIds, OfflineAuthorityTime.OfflineAuthorityTimeStore scanStore) {
         this.clock = clock;
         this.requestIds = requestIds;
+        this.scanStore = scanStore;
     }
 
     @Override
@@ -61,6 +71,10 @@ final class HttpsEnrollmentTransport implements EnrollmentTransport {
         String code = new String(enrollmentCode);
         try {
             JSONObject body = enrollmentBody(request, code);
+            if (request.flow.equals("recovery") && scanStore != null) {
+                Object quarantine = scanStore.loadScanJournalQuarantine().get("recovery_id");
+                if (quarantine instanceof String) body.put("scan_quarantine_id", VaultValidation.operationId((String) quarantine));
+            }
             String endpoint = request.flow.equals("recovery")
                 ? "/custodial-device-auth/recover"
                 : "/custodial-device-auth/enroll";
@@ -120,7 +134,9 @@ final class HttpsEnrollmentTransport implements EnrollmentTransport {
                         "name",
                         employee.optString("display_name", "")
                     ),
-                    data.optString("recovery_id", "")
+                    data.optString("recovery_id", ""),
+                    data.optString("scan_quarantine_id", ""),
+                    data.optString("recovery_issued_at", "")
                 ),
                 data.optBoolean("replayed", false)
             );

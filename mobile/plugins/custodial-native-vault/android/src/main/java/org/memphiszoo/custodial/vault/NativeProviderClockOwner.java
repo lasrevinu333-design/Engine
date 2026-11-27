@@ -30,12 +30,14 @@ final class NativeProviderClockOwner {
                 result.unqualifiedClock,profiles.select(platform),platform,readings.read());
         }}
     }
-    NativeProviderJournal.Observation observe() throws VaultFailure {
+    NativeProviderJournal.Observation observe() throws VaultFailure {return observe(true);}
+    NativeProviderJournal.Observation observeOriginalRead() throws VaultFailure {return observe(false);}
+    private NativeProviderJournal.Observation observe(boolean persistAdvance) throws VaultFailure {
         synchronized(engine){synchronized(coordinator){
             NativeProviderAuthority.Current current=authority.reconcile();
             NativeProviderClockExchange.Point point=readings.read();
             if(current.principal==null)return new NativeProviderJournal.Observation(null,point.elapsedMillis,point.bootCount);
-            return journal.clockObservation(current.principal,current.revision,profiles.select(platform),platform,point);
+            return journal.clockObservation(current.principal,current.revision,profiles.select(platform),platform,point,persistAdvance);
         }}
     }
     /** Engine-only inventory settlement. Check ownership as well as full current
