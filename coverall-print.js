@@ -139,7 +139,7 @@ async function init(){requireOpen();await auth.requireOpsManagerSession({interac
   if(!/^(0|[1-9]\d{0,15})$/.test(revision||'')||!Number.isSafeInteger(Number(revision))||!UUID.test(projectionId||''))throw Error('The reviewed schedule identity is incomplete. Return to Schedule and refresh.');
   entry={date:el('date').value,revision:Number(revision),projectionId};
  }
- el('back').href='./schedule-weekly.html?date='+encodeURIComponent(el('date').value);el('prepare').disabled=false;
+ el('back').href='./schedule-weekly.html?date='+encodeURIComponent(el('date').value);el('date').disabled=false;el('prepare').disabled=false;
  el('status').textContent=entry?`Prepare handouts matching the reviewed Schedule revision ${entry.revision}. A changed revision requires a fresh Schedule readback.`:'Choose a service date, then prepare handouts from its current accepted routes.';
  loadLinkPending();
  el('prepare').addEventListener('click',onPrepare);el('date').addEventListener('change',onDateChange);el('capacity-select').addEventListener('change',onCapacityChange);el('create-link').addEventListener('click',onCreateLink);el('revoke-link').addEventListener('click',onRevokeLink);listening=true;
@@ -149,5 +149,10 @@ root.addEventListener('pagehide',()=>{closed=true;sequence++;if(guard!==null)roo
  if(listening){el('prepare').removeEventListener('click',onPrepare);el('date').removeEventListener('change',onDateChange);el('capacity-select').removeEventListener('change',onCapacityChange);el('create-link').removeEventListener('click',onCreateLink);el('revoke-link').removeEventListener('click',onRevokeLink);listening=false;}
  for(const read of reads)read.abort();clear();el('prepare').disabled=true;el('date').disabled=true;
 },{once:true});
+root.addEventListener('pageshow',event=>{
+ // Pagehide retired the private document and aborted its reads. Re-enter the
+ // normal manager session check before issuing any new handouts.
+ if(event.persisted&&closed)root.location.reload();
+});
 void init().catch(error=>{if(!closed){clear();el('status').textContent=String(error?.message||error);}});
 })(typeof globalThis!=='undefined'?globalThis:this);

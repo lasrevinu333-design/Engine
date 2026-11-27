@@ -37,6 +37,13 @@ for (const [file, context] of secondaryPages) {
     assert.equal((source.match(/id="prepare"/g)||[]).length,1);assert.match(source,/English and Spanish/);
     continue;
   }
+  if(file==='manager-access.html'){
+    assert.match(source,/href="\.\/start_page1\.html"/,'retired manager access has a usable Hub link');
+    assert.match(source,/new URL\('\.\/start_page1\.html',window\.location\.href\)/);
+    assert.match(source,/window\.location\.replace\(target\.toString\(\)\)/);
+    assert.doesNotMatch(source,/<form\b|<input\b|\bfetch\(/i,'the redirect cannot accept or submit credentials');
+    continue;
+  }
   if(file==='schedule-simple.html'||file==='schedule.html'){
     assert.match(source,/schedule-weekly\.html/,'Retired ad hoc scheduler leads to the approved weekly owner');
     assert.match(source,/window\.location\.replace/);assert.doesNotMatch(source,/generate-day|absence-override/,'Alias has no schedule mutation');continue;
@@ -155,7 +162,7 @@ assert.match(read('system-feedback.html'), /data-mz-protect-unsaved="true"/);
 assert.match(read('guest-report.html'), /data-mz-protect-unsaved="true"/);
 assert.match(read('404.html'), /Page not found/);
 assert.match(read('404.html'), /start_page1\.html/);
-assert.match(read('404.html'), /employee-hub\.html/);
+assert.match(read('404.html'), /href="https:\/\/lasrevinu333-design\.github\.io\/Engine\/ops-viewer\.html">Open Read-only Dashboard<\/a>/);
 
 console.log(JSON.stringify({
   ok: true,
