@@ -139,7 +139,7 @@ async function runDeadLetterOwnerCases(){
    state,Date,JSON,Number,Math,Object,Reflect,Map,Set,Promise,AggregateError,structuredClone,console,
    ensureWorkerReady:async()=>{await hooks.ready?.();},scheduleSync:()=>{scheduled++;hooks.schedule?.();},
    exactSessionForPayload:()=>null};
-  vm.runInNewContext(implementation+'\nthis.recover=recoverDeadLetter;this.all=recoverAllDeadLetters;this.stored=storageRecord;',scope);
+  vm.runInNewContext(implementation+'\nthis.recover=recoverDeadLetter;this.all=recoverAllDeadLetters;this.stored=storageRecord;',scope,{filename:new URL('../memphis-scan-sync.js',import.meta.url).pathname,importModuleDynamically:vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER});
   function original(id=1){
    return structuredClone(scope.stored({id,schema_version:6,type:'complete_session',operation_id:uuid(10+id),client_id:uuid(10+id),
     logical_identity:uuid(10+id),logical_key:'complete_session:'+uuid(10+id),created_at:1780000000000,retry_count:9,
@@ -179,6 +179,63 @@ async function runDeadLetterOwnerCases(){
  const selected=process.argv.find(arg=>arg.startsWith('--dead-letter-original-owner-case='))?.slice('--dead-letter-original-owner-case='.length);
  const results=[];
  async function test(name,work){if(selected&&selected!==name)return;try{await work();results.push({name,passed:true});}catch(error){results.push({name,passed:false,error:error.stack});}}
+ function gps(f, id) {
+  const session = uuid(20 + id), event = 'gps:' + session + ':' + uuid(100 + id);
+  return structuredClone(f.scope.stored({...f.original(id), type:'evaluate_location_proximity_v2',
+   forward_action_type:'evaluate_location_proximity_v2', operation_id:event, client_id:event,
+   payload:{p_session_uuid:session,p_client_event_id:event,p_correlation_id:event,p_device_identifier:device,
+    p_location_code:'TRBX',p_observed_at:'2026-10-01T12:00:00Z',p_accuracy_m:8,p_latitude:1,p_longitude:2},
+   replay_binding:{client_session_id:session,employee_id:uuid(2),assignment_epoch:1}}));
+ }
+ await test('recover-original-gps-and-cleaning-with-future-type-retained',async()=>{
+  for (const batch of [false,true]) {
+   const f=fixture(), row=gps(f,2);
+   const unknown={...f.original(3),forward_action_type:'future_kind',type:'forward-replay-fenced:future_kind'};
+   f.rows.set(2,row);f.rows.set(3,structuredClone(unknown));
+   const out=await f.finish(batch?f.scope.all():f.scope.recover(2));
+   assert.ifError(out.error);assert.equal(out.value,batch?2:true);assert.equal(f.scheduled,1);
+   const saved=f.rows.get(2);
+   for (const key of ['payload','replay_binding','client_id','operation_id','history','original_receipt','retry_count'])
+    assert.deepEqual(saved[key],row[key],key);
+   assert.equal(saved.state,'reconciliation-required');assert.equal(saved.dead_letter,true);
+   assert.deepEqual(f.rows.get(3),unknown);assert.equal(f.rows.get(1).state,batch?'reconciliation-required':'dead-letter');
+  }
+ });
+ await test('unmatched-gps-original-remains-held-without-writes',async()=>{
+  for(const change of [r=>{r.operation_id=uuid(22);},r=>{r.payload.p_client_event_id+='x';},
+   r=>{r.payload.p_session_uuid=uuid(999);},r=>{r.payload.p_correlation_id=uuid(999);},
+   r=>{r.replay_binding.client_session_id=uuid(999);},r=>{r.payload.p_device_identifier='KIOSK_09';},
+   r=>{r.payload.p_device_id='KIOSK_09';},r=>{r.replay_binding.employee_id=uuid(999);},
+   r=>{r.replay_binding.assignment_epoch=7;},r=>{r.replay_binding.credential_id=uuid(999);}]){
+   for(const batch of [false,true]){
+    const f=fixture(),row=gps(f,2);change(row);f.rows.set(2,row);
+    const before=JSON.stringify([...f.rows]),out=await f.finish(batch?f.scope.all():f.scope.recover(2));
+    assert.ok(out.error);assert.equal(f.writes.length,0);assert.equal(f.scheduled,0);
+    assert.equal(JSON.stringify([...f.rows]),before);
+   }
+  }
+ });
+ await test('enrolled-again-rearms-one-periodic-retry',async()=>{
+  let status={ready:true,available:true,quarantined:false,state:'enrolled'}, attempts=0, online=false, delivered=0;
+  const callbacks=new Map(), listeners=new Map(), scheduled=[];
+  const state={db:null,timer:null}, security={native:true,getStatus:()=>status};
+  const window={indexedDB:{},addEventListener:(key,fn)=>listeners.set(key,fn),
+   setInterval(fn,ms){assert.equal(ms,30000);callbacks.set(17,fn);assert.equal(state.timer,null);return 17;},
+   clearInterval:key=>callbacks.delete(key)};
+  const scope={window,state,document:{addEventListener(){}},safeText:String,CONFIG:{POLL_MS:30000},
+   queueMutationSecurity:()=>security,mutateProtectedQueue:async fn=>fn({deviceId:device}),openDb:async()=>({}),
+   observeSync(){},sync(){attempts++;if(online)delivered++;},scheduleSync(){scheduled.push(true);scope.sync();}};
+  vm.runInNewContext(slice('  function installWorkerListeners(','  function ensureWorkerReady(')+';this.init=init;',scope);
+  assert.equal(await scope.init(),true);assert.equal(callbacks.size,1);
+  const event=detail=>listeners.get('memphis:custodial-security-state')({detail});
+  status={ready:false,available:false,quarantined:true,state:'quarantined'};event(status);
+  assert.equal(callbacks.size,0);event({ready:true,available:true,quarantined:false,state:'enrolled'});
+  assert.equal(callbacks.size,0);assert.equal(scheduled.length,1);
+  status={ready:true,available:true,quarantined:false,state:'enrolled'};event(status);event(status);
+  assert.equal(callbacks.size,1);assert.equal(delivered,0);
+  const before=attempts;online=true;callbacks.get(17)();
+  assert.equal(attempts,before+1);assert.equal(delivered,1);
+ });
  await test('deferred-get-owner-withdrawal',async()=>{
   const f=fixture(),before=JSON.stringify([...f.rows]);f.hooks.lookup=()=>f.changeGeneration();
   const out=await f.finish(f.scope.recover(1));
@@ -325,7 +382,13 @@ async function runDeadLetterOwnerCases(){
   const f=fixture();f.state.db=null;f.state.deviceId='';f.hooks.ready=()=>{f.state.db=f.db;f.state.deviceId='KIOSK_08';};
   const out=await f.finish(f.scope.recover(1));assert.ifError(out.error);assert.equal(out.value,true);
   const g=fixture();delete g.scope.window.MemphisCustodialSecurity;delete g.scope.window.MemphisMobile;
-  const legacy=await g.finish(g.scope.recover(1));assert.ifError(legacy.error);assert.equal(legacy.value,true);assert.equal(g.options.length,0);
+  const denied=await g.finish(g.scope.recover(1));assert.equal(denied.error.reason,'browser_shared_lock_unavailable');
+  assert.equal(g.writes.length,0);
+  const browser=fixture();delete browser.scope.window.MemphisCustodialSecurity;delete browser.scope.window.MemphisMobile;
+  const {FixtureStorage}=await import('./scan-owner-vm-context.mjs');
+  const {createSyntheticScheduleLocks}=await import('./synthetic-schedule-locks.mjs');
+  browser.scope.window.localStorage=new FixtureStorage();browser.scope.window.navigator={locks:createSyntheticScheduleLocks()};
+  const legacy=await browser.finish(browser.scope.recover(1));assert.ifError(legacy.error);assert.equal(legacy.value,true);assert.equal(browser.options.length,0);
  });
  await test('observed-terminal-method-loss-cannot-be-refunded-by-later-listener',async()=>{
   const f=fixture(),reader=f.security.getStatus;

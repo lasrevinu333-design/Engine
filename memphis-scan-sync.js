@@ -4181,31 +4181,6 @@
       if (!queueOpeningRowsMatch([raw], [copy])) throw storageFailure('dead-letter recovery', new Error('Unknown original row representation'));
       return copy;
     };
-    const eligible = raw => {
-      if (raw == null) return false;
-      const forward = raw.forward_replay_contract === CONFIG.REQUIRED_SCAN_CONTRACT_VERSION;
-      const dead = forward ? raw.current_dead_letter : raw.dead_letter;
-      if (raw.recoverable === false || dead === false) return false;
-      const type = forward ? raw.forward_action_type : raw.type;
-      if (dead !== true || raw.recoverable !== undefined && typeof raw.recoverable !== 'boolean'
-        || raw.schema_version !== CONFIG.SCHEMA_VERSION || !Number.isSafeInteger(raw.id) || raw.id < 1
-        || typeof type !== 'string' || !['start_session','complete_session','commit_workflow','finish_session',
-          'record_scan_event','ping_device','evaluate_location_proximity_v2'].includes(type)
-        || forward && raw.type !== 'forward-replay-fenced:' + type
-        || !forward && raw.forward_replay_contract != null
-        || !isUuid(raw.operation_id) || typeof raw.operation_id !== 'string'
-        || raw.state !== 'dead-letter' || !raw.payload || typeof raw.payload !== 'object' || Array.isArray(raw.payload)
-        || raw.lease_owner != null || raw.lease_token != null || raw.lease_until != null && raw.lease_until !== 0)
-        throw storageFailure('dead-letter recovery', new Error('Unknown or leased original dead letter'));
-      if (original && (raw.payload.p_device_id !== original.deviceId
-        || raw.replay_binding?.employee_id !== original.employeeId
-        || raw.replay_binding?.assignment_epoch !== original.assignmentEpoch
-        || raw.replay_binding?.credential_id != null && raw.replay_binding.credential_id !== original.credentialId
-        || raw.payload.p_snapshot_employee_id != null && raw.payload.p_snapshot_employee_id !== original.employeeId
-        || raw.payload.p_snapshot_assignment_epoch != null && raw.payload.p_snapshot_assignment_epoch !== original.assignmentEpoch))
-        throw storageFailure('dead-letter recovery', new Error('Foreign original dead letter retained'));
-      return true;
-    };
     // Every transaction keeps native FIFO ownership through a DIRECT terminal
     // event's full dispatch. Put remains synchronous in get.onsuccess while IDB
     // is active; there is no timer/microtask around the actual writer.
@@ -4255,7 +4230,7 @@
               if (value && value.id !== key) throw new Error('Original queue key changed.');
             }
             if (replacement) {
-              if (!value || !queueOpeningRowsMatch([value], [expected]) || !eligible(value))
+              if (!value || !queueOpeningRowsMatch([value], [expected]) || !eligibleDeadLetter(value, original))
                 throw storageFailure('dead-letter recovery', new Error('Original dead letter changed before recovery'));
               requireOriginal(context);
               const put = store.put(replacement);
@@ -4273,7 +4248,7 @@
       requireOriginal(context);
       const raw = await transact(context, id);
       requireOriginal(context);
-      if (!eligible(raw)) return false;
+      if (!eligibleDeadLetter(raw, original)) return false;
 
       // Change only explicit reconciliation bookkeeping. Never rerun the queue
       // normalizer/producer to refill IDs, payload, receipts or attempt history.
@@ -4293,6 +4268,42 @@
     requireOriginal(); // Callback is closed; only original readers may run here.
     if (syncAfter && recovered === true) { requireOriginal(); scheduleSync(); }
     return recovered === true;
+  }
+
+  function eligibleDeadLetter(raw, original, skipUnsupported = false) {
+    if (raw == null) return false;
+    const forward = raw.forward_replay_contract === CONFIG.REQUIRED_SCAN_CONTRACT_VERSION;
+    const dead = forward ? raw.current_dead_letter : raw.dead_letter;
+    if (raw.recoverable === false || dead === false) return false;
+    const type = forward ? raw.forward_action_type : raw.type;
+    const supported = ['start_session', 'complete_session', 'commit_workflow', 'finish_session',
+      'record_scan_event', 'ping_device', 'evaluate_location_proximity_v2'].includes(type);
+    if (skipUnsupported && !supported && typeof type === 'string' && type.length > 0
+      && (forward ? raw.type === 'forward-replay-fenced:' + type : raw.forward_replay_contract == null)) return false;
+    const gps = type === 'evaluate_location_proximity_v2';
+    if (dead !== true || raw.recoverable !== undefined && typeof raw.recoverable !== 'boolean'
+      || raw.schema_version !== CONFIG.SCHEMA_VERSION || !Number.isSafeInteger(raw.id) || raw.id < 1
+      || !supported || forward && raw.type !== 'forward-replay-fenced:' + type
+      || !forward && raw.forward_replay_contract != null
+      || typeof raw.operation_id !== 'string'
+      || !(gps ? exactGpsOperationIdentity(raw, raw.operation_id) : isUuid(raw.operation_id))
+      || raw.state !== 'dead-letter' || !raw.payload || typeof raw.payload !== 'object' || Array.isArray(raw.payload)
+      || raw.lease_owner != null || raw.lease_token != null || raw.lease_until != null && raw.lease_until !== 0)
+      throw storageFailure('dead-letter recovery', new Error('Unknown or leased original dead letter'));
+    const payload = raw.payload;
+    if (gps && (!state.deviceId || payload.p_device_identifier !== state.deviceId
+      || payload.p_device_id != null && payload.p_device_id !== state.deviceId
+      || raw.replay_binding?.client_session_id !== payload.p_session_uuid
+      || payload.p_correlation_id != null && payload.p_correlation_id !== raw.operation_id))
+      throw storageFailure('dead-letter recovery', new Error('Original GPS observation does not match'));
+    if (original && ((gps ? payload.p_device_identifier : payload.p_device_id) !== original.deviceId
+      || raw.replay_binding?.employee_id !== original.employeeId
+      || raw.replay_binding?.assignment_epoch !== original.assignmentEpoch
+      || raw.replay_binding?.credential_id != null && raw.replay_binding.credential_id !== original.credentialId
+      || payload.p_snapshot_employee_id != null && payload.p_snapshot_employee_id !== original.employeeId
+      || payload.p_snapshot_assignment_epoch != null && payload.p_snapshot_assignment_epoch !== original.assignmentEpoch))
+      throw storageFailure('dead-letter recovery', new Error('Foreign original dead letter retained'));
+    return true;
   }
 
   async function recoverAllDeadLetters() {
@@ -4343,31 +4354,6 @@
       if (!queueOpeningRowsMatch([raw], [copy])) throw storageFailure('dead-letter recovery', new Error('Unknown original row representation'));
       return copy;
     };
-    const eligible = raw => {
-      if (raw == null) return false;
-      const forward = raw.forward_replay_contract === CONFIG.REQUIRED_SCAN_CONTRACT_VERSION;
-      const dead = forward ? raw.current_dead_letter : raw.dead_letter;
-      if (raw.recoverable === false || dead === false) return false;
-      const type = forward ? raw.forward_action_type : raw.type;
-      if (dead !== true || raw.recoverable !== undefined && typeof raw.recoverable !== 'boolean'
-        || raw.schema_version !== CONFIG.SCHEMA_VERSION || !Number.isSafeInteger(raw.id) || raw.id < 1
-        || typeof type !== 'string' || !['start_session','complete_session','commit_workflow','finish_session',
-          'record_scan_event','ping_device','evaluate_location_proximity_v2'].includes(type)
-        || forward && raw.type !== 'forward-replay-fenced:' + type
-        || !forward && raw.forward_replay_contract != null
-        || !isUuid(raw.operation_id) || typeof raw.operation_id !== 'string'
-        || raw.state !== 'dead-letter' || !raw.payload || typeof raw.payload !== 'object' || Array.isArray(raw.payload)
-        || raw.lease_owner != null || raw.lease_token != null || raw.lease_until != null && raw.lease_until !== 0)
-        throw storageFailure('dead-letter recovery', new Error('Unknown or leased original dead letter'));
-      if (original && (raw.payload.p_device_id !== original.deviceId
-        || raw.replay_binding?.employee_id !== original.employeeId
-        || raw.replay_binding?.assignment_epoch !== original.assignmentEpoch
-        || raw.replay_binding?.credential_id != null && raw.replay_binding.credential_id !== original.credentialId
-        || raw.payload.p_snapshot_employee_id != null && raw.payload.p_snapshot_employee_id !== original.employeeId
-        || raw.payload.p_snapshot_assignment_epoch != null && raw.payload.p_snapshot_assignment_epoch !== original.assignmentEpoch))
-        throw storageFailure('dead-letter recovery', new Error('Foreign original dead letter retained'));
-      return true;
-    };
     // Every transaction keeps native FIFO ownership through a DIRECT terminal
     // event's full dispatch. Put remains synchronous in get.onsuccess while IDB
     // is active; there is no timer/microtask around the actual writer.
@@ -4417,7 +4403,7 @@
               if (value && value.id !== key) throw new Error('Original queue key changed.');
             }
             if (replacement) {
-              if (!value || !queueOpeningRowsMatch([value], [expected]) || !eligible(value))
+              if (!value || !queueOpeningRowsMatch([value], [expected]) || !eligibleDeadLetter(value, original))
                 throw storageFailure('dead-letter recovery', new Error('Original dead letter changed before recovery'));
               requireOriginal(context);
               const put = store.put(replacement);
@@ -4435,7 +4421,7 @@
       requireOriginal(context);
       const originals = listed.filter(raw => {
         const dead = raw.forward_replay_contract === CONFIG.REQUIRED_SCAN_CONTRACT_VERSION ? raw.current_dead_letter : raw.dead_letter;
-        return dead === true && raw.recoverable !== false && eligible(raw);
+        return dead === true && raw.recoverable !== false && eligibleDeadLetter(raw, original, true);
       }).sort((left, right) => left.created_at - right.created_at);
       if (new Set(originals.map(raw => raw.id)).size !== originals.length)
         throw storageFailure('dead-letter recovery', new Error('Ambiguous original queue row ids'));
@@ -4473,10 +4459,10 @@
     window.addEventListener('memphis:custodial-security-state', (event) => {
       const status = event.detail || {};
       if (status.ready === true && status.available === true && !status.quarantined) {
-        scheduleSync();
+        resumeWorkerPolling();
         return;
       }
-      if (state.timer) window.clearInterval(state.timer);
+      if (state.timer != null) window.clearInterval(state.timer);
       state.timer = null;
     });
   }
@@ -4501,9 +4487,21 @@
       if (event.data?.type === 'queued' && navigator.onLine) scheduleSync(50);
       dispatchStatus({ status: 'peer-update', ...event.data });
     });
-    state.timer = window.setInterval(() => observeSync(sync()), CONFIG.POLL_MS);
-    scheduleSync(900);
+    resumeWorkerPolling(900);
     return true;
+  }
+
+  function resumeWorkerPolling(delay = 0) {
+    const security = queueMutationSecurity();
+    if (security?.native === true) {
+      const status = security.getStatus();
+      if (status?.state !== 'enrolled' || status.ready !== true || status.available !== true
+        || status.quarantined !== false) return;
+    }
+    if (state.db && state.timer == null) {
+      state.timer = window.setInterval(() => observeSync(sync()), CONFIG.POLL_MS);
+    }
+    scheduleSync(delay);
   }
 
   function ensureWorkerReady() {
