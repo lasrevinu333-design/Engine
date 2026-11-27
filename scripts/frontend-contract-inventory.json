@@ -194,6 +194,19 @@
       "reason": "producer invoked explicitly before generated-output consumers"
     },
     {
+      "path": "scripts/callback-reference-inputs-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Verify original and successor callback policy inputs and reject mismatched evidence.",
+      "invocations": [
+        {
+          "entry": "scripts/callback-reference-inputs-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
       "path": "scripts/canonical-temporary-fixture-tests.mjs",
       "role": "standalone-contract",
       "reason": "Declared current repository invocation; prerequisites are checked before any test child starts",
