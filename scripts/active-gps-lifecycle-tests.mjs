@@ -89,19 +89,38 @@ await test('a new document lifecycle resumes the same active cleaning without ch
   const second=make(Date.parse('2026-09-18T18:01:00Z'));await second.reconcile('page_two');second.dispose();
   assert.equal(queued.length,2);assert.ok(queued.every(action=>action.payload.p_session_uuid===SESSION_A));
 });
-await test('a cached fix retains one operation and original body across new documents',async()=>{
+await test('a reopened cached fix and its refinements keep the first queued measurement for its original owner',async()=>{
   const s=storage({...row(),offline_authority_assignment_epoch:3}),attempts=[];
-  const make=()=>createActiveGpsLifecycle({storage:s,deviceId:()=>DEVICE,geolocation:geo(),
-    enqueue:async action=>attempts.push(action),setTimer:()=>1,clearTimer:()=>{}});
-  const first=make(),second=make();
-  await first.reconcile('page_load');first.dispose();
-  await second.reconcile('page_show');second.dispose();
-  assert.equal(attempts.length,2);
+  const time=Date.parse('2026-09-18T18:00:00Z');
+  const run=async(coords,timestamp=time)=>{
+    const doc=createActiveGpsLifecycle({storage:s,deviceId:()=>DEVICE,geolocation:geo({position:{coords,timestamp}}),
+      enqueue:async action=>attempts.push(action),setTimer:()=>1,clearTimer:()=>{}});
+    try{return (await doc.reconcile()).state;}finally{doc.dispose();}
+  };
+  const original={latitude:35.15,longitude:-90.04,accuracy:8};
+  assert.equal(await run(original),'queued');
+  for(const changed of [original,{...original,latitude:35.151},{...original,accuracy:3}]){
+    assert.equal(await run(changed),'duplicate_capture');
+  }
+  assert.equal(attempts.length,1);
+  assert.equal(attempts[0].payload.p_latitude,original.latitude);
   assert.match(attempts[0].client_id,/^gps:[0-9a-f-]+:[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-  assert.deepEqual(attempts[0],attempts[1]);
+  assert.equal(await run(original,time+1),'queued');
   s.setItem('session:'+SESSION_A,JSON.stringify({...row(),offline_authority_assignment_epoch:4}));
-  const successor=make();await successor.reconcile();successor.dispose();
-  assert.notEqual(attempts[2].client_id,attempts[0].client_id);
+  assert.equal(await run(original,time+1),'queued');
+  assert.equal(new Set(attempts.map(a=>a.client_id)).size,3);
+});
+await test('a missing post-enqueue checkpoint cannot alias changed GPS bytes to an original operation',async()=>{
+  const s=storage(row()),sent=[];
+  async function send(latitude,accuracy){
+    const lifecycle=createActiveGpsLifecycle({storage:s,deviceId:()=>DEVICE,
+      geolocation:geo({position:{coords:{latitude,longitude:-90.04,accuracy},timestamp:Date.parse('2026-09-18T18:00:00Z')}}),
+      enqueue:async a=>sent.push(a),writeCheckpoint:async()=>{throw Error('interrupted checkpoint');},
+      setTimer:()=>1,clearTimer:()=>{}});
+    try{assert.equal((await lifecycle.capture()).state,'queue_unavailable');}finally{lifecycle.dispose();}
+  }
+  await send(35.15,8);await send(35.15,8);await send(35.15,3);await send(35.151,8);
+  assert.deepEqual(sent[0],sent[1]);assert.equal(new Set(sent.map(a=>a.client_id)).size,3);
 });
 await test('finish state on next document prevents further location requests',async()=>{
   const s=storage(row()),queued=[];let calls=0;

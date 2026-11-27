@@ -11,6 +11,7 @@ export const CUSTODIAL_PROTECTED_STORAGE_KEYS = Object.freeze([
   'mz_employee_hub_device_id',
   'memphis_zoo_custodial_device_credential',
   'memphisZooCustodialInstallationSeal',
+  'memphisCustodialLastQueuedGpsFixV1',
   'memphisZooCustodialRestoreQuarantine',
   'memphisZooCustodialRecoveryRecord',
   'memphisZooCustodialEnrollmentOperationV1',

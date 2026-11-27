@@ -168,6 +168,61 @@ test('insights keyboard focus follows the active history tab without a retired r
  }finally{await context.close();}
 });
 
+test('selected archive can check each held request even when the first stays unavailable',async({browser})=>{
+ const context=await browser.newContext({serviceWorkers:'block'});
+ try{
+  await context.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'
+    ?route.continue():route.abort('blockedbyclient'));
+  await installBackend(context);
+  const first={preview_id:'00000000-0000-4000-8000-000000000001',preview_digest:'a'.repeat(64)};
+  const second={preview_id:'00000000-0000-4000-8000-000000000002',preview_digest:'b'.repeat(64)};
+  const auth=authPayload();
+  auth.session.managerSession.claimed_manager_id=auth.session.claimedAccount.accountId;
+  await context.route('**/custodial-leadership-api/session',route=>route.fulfill({status:200,json:auth}));
+  const calls=[];let secondState='PREVIEW';
+  await context.route('**/admin-api/custodial/insights/archive/*',async route=>{
+   const req=route.request(),body=req.postDataJSON();
+   expect(new URL(req.url()).pathname.endsWith('/status')).toBe(true);
+   expect(req.headers()['idempotency-key']).toBe(body.preview_id);
+   calls.push(body);
+   if(body.preview_id===first.preview_id)return route.fulfill({status:503,json:{ok:false}});
+   expect(body).toEqual(second);
+   const data={...body,state:secondState,reason:'Synthetic test',expires_at:new Date(Date.now()+60000).toISOString(),
+    records:[{session_id:sessionTammy,session_uuid:'synthetic-session',current_location_name:'Synthetic archive room'}]};
+   return route.fulfill({status:200,json:{ok:true,contract_version:'insights.archive.v1',data}});
+  });
+  const page=await context.newPage();
+  await page.goto('/operational-insights.html#panel-cleanings');
+  await expect(page.locator('#test-archive-controls')).toBeVisible();
+  await page.evaluate(refs=>{
+   const session=window.MemphisAuth.readSession();
+   const owner=JSON.stringify([session.role,session.manager_id,session.claimed_manager_id,session.credential_id,session.device_id,session.auth_mode]);
+   for(const ref of refs)localStorage.setItem('custodial.insights.original-archive.v2.'+encodeURIComponent(owner)+'.'+ref.preview_id,JSON.stringify(ref));
+  },[second,first]);
+  await page.reload();
+  const choice=page.getByRole('combobox',{name:'Pending archive request'});
+  const check=page.getByRole('button',{name:'Check archive status'});
+  const confirm=page.getByRole('button',{name:'Archive these test records'});
+  const status=page.locator('#test-archive-status');
+  await expect(choice).toBeVisible();await expect(choice).toHaveValue(first.preview_id);
+  expect(calls).toHaveLength(0);
+  await check.click();await expect(status).toHaveText('The original archive needs verification. Check its status.');
+  await choice.selectOption(second.preview_id);await check.click();
+  await expect(page.locator('#test-archive-content')).toContainText('Synthetic archive room');
+  await expect(confirm).toBeVisible();await expect(choice).toBeVisible();
+  await choice.selectOption(first.preview_id);
+  await expect(confirm).toBeHidden();await expect(page.locator('#test-archive-content')).toBeEmpty();
+  secondState='EXPIRED';
+  await choice.selectOption(second.preview_id);await check.click();
+  await expect(status).toHaveText('The archive preview expired. Select and review the records again.');
+  await expect(choice).toBeHidden();await expect(check).toBeVisible();
+  const retained=await page.evaluate(()=>Object.entries(localStorage).filter(([key])=>key.startsWith('custodial.insights.original-archive.v2.')).map(([,v])=>JSON.parse(v)));
+  expect(retained).toEqual([first]);
+  await check.click();await expect(status).toHaveText('The original archive needs verification. Check its status.');
+  expect(calls).toEqual([first,second,second,first]);
+ }finally{await context.close();}
+});
+
 for(const terminalState of ['ARCHIVED','STALE','EXPIRED']){
  test(`selected archive recovers after closing the original tab and checks ${terminalState} without replay`,async({browser})=>{
   const context=await browser.newContext({serviceWorkers:'block'});

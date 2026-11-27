@@ -352,21 +352,26 @@ test('cached active GPS across two document owners preserves the legacy protecte
     return await window.MemphisScanSync.listActions();
   },{session,original});
   expect(before).toHaveLength(1);
-  const capture = (page,timestamp) => page.evaluate(async ({timestamp,device}) => {
+  const capture = (page,timestamp,accuracy=8) => page.evaluate(async ({timestamp,device,accuracy}) => {
     const lifecycle = window.__testGpsLifecycle({
       storage:localStorage,deviceId:()=>device,
       enqueue:action=>window.MemphisScanSync.enqueue(action),
-      geolocation:{getCurrentPosition:done=>done({timestamp,coords:{latitude:35.1,longitude:-90.1,accuracy:8}})},
+      geolocation:{getCurrentPosition:done=>done({timestamp,coords:{latitude:35.1,longitude:-90.1,accuracy}})},
     });
     try{return (await lifecycle.capture()).state;}
     finally{lifecycle.dispose();}
-  },{timestamp,device:DEVICE_ID});
+  },{timestamp,device:DEVICE_ID,accuracy});
   expect(await capture(two,observed)).toBe('queued');
   expect(await two.evaluate(() => window.MemphisScanSync.listActions())).toEqual(before);
-  expect(await capture(one,observed+500)).toBe('queued');
-  expect(await capture(two,observed+500)).toBe('queued');
+  expect(await capture(one,observed,3)).toBe('duplicate_capture');
+  const parallel = await Promise.all([capture(one,observed+500,5),capture(two,observed+500,2)]);
+  expect(parallel.sort()).toEqual(['duplicate_capture','queued']);
+  const originalCurrent = (await one.evaluate(() => window.MemphisScanSync.listActions())).find(item=>item.operation_id!==originalId);
+  expect([2,5]).toContain(originalCurrent.payload.p_accuracy_m);
+  expect(await capture(two,observed+500,1)).toBe('duplicate_capture');
   const current = await two.evaluate(() => window.MemphisScanSync.listActions());
   expect(current).toHaveLength(2);
+  expect(current.find(item=>item.operation_id!==originalId)).toEqual(originalCurrent);
   expect(current.find(item=>item.operation_id===originalId)).toEqual(before[0]);
   expect(current.find(item=>item.operation_id!==originalId).payload.p_observed_at).toBe(new Date(observed+500).toISOString());
 });
@@ -882,7 +887,8 @@ test('GPS v2 offline record keeps the observation timestamp and stable event ide
     if (request.fn === 'tool_evaluate_location_proximity_v2') captured = request;
     return json(route, 200, { ok: true, data: { result: 'near', authoritative: true } });
   });
-  const page = await openHarness(context);
+  const current = JSON.parse(readFileSync(path.join(__dirname, '../frontend-release-manifest.json'),'utf8'));
+  const page = await openHarness(context, { backendSchema: current.schema_fingerprint });
   const eventId = '00000000-0000-4000-8000-000000000220';
   const observedAt = '2026-07-19T12:00:00.000Z';
   await page.evaluate(({ eventId: id, observedAt: timestamp }) => window.MemphisScanSync.enqueue({

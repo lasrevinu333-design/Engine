@@ -255,17 +255,15 @@
     if(!Array.isArray(rows))return {title:'Events',cards,history,note:'Structured event feed unavailable.'};
     const today=labelToday?localDate(now):null;
     const eventDate=value=>calendarDate(value,today);
-    const ordered=rows.filter(row=>row?.id).map(row=>{
-      const date=validDate(row.date)?row.date:null;
-      const local=eventLocalStart(row);
-      return {row,date,local,at:instant(row.start_at)??(date&&local?centralStart(date,local):null)};
-    }).sort((a,b)=>orderedDate(a.date,b.date)||orderedTime(a.at,b.at)
+    const ordered=rows.filter(row=>row?.id).map(row=>({row,...eventStart(row)}))
+      .sort((a,b)=>orderedDate(a.date,b.date)||orderedTime(a.at,b.at)
       ||(a.at===null&&b.at===null?orderedDate(a.local,b.local):0)||stableId(a.row,b.row));
-    for(const {row} of ordered){
+    for(const {row,needsTimeReview} of ordered){
       const end=instant(row.end_at),lastDate=row.end_date||row.date;
       const pastDate=end===null&&/^\d{4}-\d{2}-\d{2}$/.test(lastDate||'')&&lastDate<localDate(now);
       const ended=end!==null?end<=now:pastDate;
-      const status=row.needs_review?'REVIEW_REQUIRED':text(row.status,'UNKNOWN');
+      const status=row.needs_review || (row.status==='SCHEDULED' && needsTimeReview)
+        ? 'REVIEW_REQUIRED' : text(row.status,'UNKNOWN');
       const when=`${eventDate(row.date)}${row.end_date&&row.end_date!==row.date?` → ${eventDate(row.end_date)}`:''}`;
       const start=instant(row.start_at)!==null?clock(row.start_at):localTime(row.start_time);
       const finish=end!==null?clock(row.end_at):localTime(row.end_time);
@@ -300,6 +298,14 @@
     }
     return matches.size===1?[...matches][0]:null;
   }
+  function eventStart(row){
+    const date=validDate(row.date)?row.date:null;
+    const local=eventLocalStart(row),sourceAt=instant(row.start_at);
+    const at=sourceAt??(date&&local?centralStart(date,local):null);
+    const needsTimeReview=date===null || (sourceAt!==null && localDate(sourceAt)!==date)
+      || (sourceAt===null && local!==null && at===null);
+    return {date,local,sourceAt,at,needsTimeReview};
+  }
   function nextScheduled(ops,kind,now=Date.now()){
     const school=kind==='schools',feed=school?ops?.schools:null;
     const available=school?hasFeed(feed)&&Array.isArray(feed.rows):kind==='events'&&Array.isArray(ops?.events);
@@ -311,12 +317,11 @@
       if(!row||['CANCELLED','SUPERSEDED'].includes(row.status))continue;
       if(!validDate(row.date)||!row.id||row.needs_review||row.status!=='SCHEDULED'){review=true;continue;}
       if(row.date<today)continue;
-      const sourceAt=instant(row[school?'arrival_at':'start_at']);
-      if((school&&(sourceAt===null||row.departure_at!=null||row.departure_source!=null))
-        ||(sourceAt!==null&&localDate(sourceAt)!==row.date)){review=true;continue;}
-      const local=school?null:eventLocalStart(row);
-      const at=sourceAt!==null?sourceAt:local!==null?centralStart(row.date,local):null;
-      if(local!==null&&sourceAt===null&&at===null){review=true;continue;}
+      const start=school?null:eventStart(row);
+      const sourceAt=school?instant(row.arrival_at):start.sourceAt;
+      if(school ? sourceAt===null || localDate(sourceAt)!==row.date || row.departure_at!=null || row.departure_source!=null
+        : start.needsTimeReview){review=true;continue;}
+      const local=school?null:start.local,at=school?sourceAt:start.at;
       if(at!==null&&at<now)continue;
       const end=school?null:instant(row.end_at);if(end!==null&&end<=now)continue;
       candidates.push({row,at,sourceAt,local});

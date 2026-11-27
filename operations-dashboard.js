@@ -169,8 +169,12 @@
       const activity=activityKinds.flatMap(kind=>{const feed=view(kind),cards=feed.cards.filter(card=>kind!=='events'||card.active);
         return (cards.length?cards.map(card=>card.title):[feed.pending?feed.note:summary?'No open tickets':'Tickets unavailable']).map(text=>labels[kind]+': '+text);});
       recordTicker('ops-activity-ticker',activity,'Tickets unavailable');
-      const events=DATA.events(ops?.events,now(),{labelToday:true}).cards.filter(card=>card.active);
-      recordTicker('ops-events-ticker',events.map(card=>`${card.title} · ${card.lines[0]} · ${card.lines[1]} · ${card.lines[2]}`),pending('events')&&!received('events')?'Loading events…':received('events')?'No upcoming events loaded':'Events unavailable');
+      const eventCards=DATA.events(ops?.events,now(),{labelToday:true}).cards;
+      const events=eventCards.filter(card=>card.active)
+        .map(card=>`${card.title} · ${card.lines[0]} · ${card.lines[1]} · ${card.lines[2]}`);
+      const reviewCount=eventCards.filter(card=>card.state==='REVIEW_REQUIRED').length;
+      if(reviewCount)events.push(reviewCount===1?'1 event needs source review':`${reviewCount} events need source review`);
+      recordTicker('ops-events-ticker',events,pending('events')&&!received('events')?'Loading events…':received('events')?'No upcoming events loaded':'Events unavailable');
       const schoolRows=DATA.orderedSchools(ops?.schools).filter(row=>!['CANCELLED','SUPERSEDED'].includes(row.status)&&row.date>=DATA.localDate(now()));
       const count=value=>DATA.count(value)===null?'Unknown':String(value);
       recordTicker('ops-schools-ticker',schoolRows.map(row=>`${DATA.text(row.name)} · ${DATA.calendarDate(row.date,DATA.localDate(now()))} · Expected ${DATA.clock(row.arrival_at)} · ${count(row.buses)} buses · ${count(DATA.count(row.students)!==null&&DATA.count(row.adults)!==null?row.students+row.adults:null)} planned people`),view('schools').pending?'Loading school groups…':ops?.schools?.state==='snapshot'||ops?.schools?.state==='current'?'No upcoming school visits loaded':'School visits unavailable');

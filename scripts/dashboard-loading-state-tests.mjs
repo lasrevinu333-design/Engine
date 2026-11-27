@@ -15,6 +15,28 @@ const weather={current:{time:Date.parse(stamp)/1000,temperature_2m:64},current_u
 const fetchFor=value=>async url=>response(url.endsWith('/operations')?value:url.includes('attendance')?attendance:weather);
 
 for(const audience of ['manager','public_readonly']){
+ test(`${audience}: unresolved Chicago event starts are marked for review across Map views`,async()=>{
+  const f=fixture({audience});
+  try{
+   for(const [day,time,at] of [['2026-03-08','02:30','2026-03-08T06:05:00Z'],['2026-11-01','01:30','2026-11-01T05:05:00Z']]){
+    f.setNow(Date.parse(at));
+    const unresolved={id:'unresolved',date:day,start_time:time,status:'SCHEDULED',name:'Unresolved clock'};
+    const ordinary={...unresolved,id:'ordinary',name:'Ordinary clock',start_time:'03:30'};
+    const refresh=events=>f.controller.refresh({isCurrent:()=>true,summary:{open_tickets:[]},fetchImpl:fetchFor(operations({events}))});
+    await refresh([unresolved]);
+    assert.equal(f.elements['ops-events-next'].dataset.state,'review');
+    assert.match(f.text(f.elements['ops-events-ticker']),/1 event needs source review/);
+    assert.doesNotMatch(f.text(f.elements['ops-events-ticker']),/Unresolved clock|No upcoming events/);
+    f.controller.openBoard('events');
+    assert.match(f.text(f.content),/Unresolved clock/);assert.match(f.text(f.content),/Needs review/);
+    f.controller.closeBoard();
+    await refresh([unresolved,ordinary]);
+    assert.equal(f.elements['ops-events-next-title'].textContent,ordinary.name);
+    assert.match(f.text(f.elements['ops-events-ticker']),/Ordinary clock/);
+    assert.match(f.text(f.elements['ops-events-ticker']),/1 event needs source review/);
+   }
+  }finally{f.clean();}
+ });
  test(`${audience}: initial and deferred boxes say loading without claiming unavailable or empty`,async()=>{
   const f=fixture({audience}),wait=gate();
   try{

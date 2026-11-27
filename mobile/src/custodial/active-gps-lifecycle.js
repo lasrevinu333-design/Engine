@@ -2,6 +2,7 @@ const ACTIVE_STATUSES = new Set(['active', 'server-active', 'offline-provisional
 // Match the existing GPS evaluator/path-model and backend default clock lead.
 // This local guard supplements, and cannot replace, the server's clock policy.
 const FUTURE_TOLERANCE_MS = 30000;
+const LAST_QUEUED_FIX = 'memphisCustodialLastQueuedGpsFixV1';
 // UUIDv5 namespace for this producer only. This is an idempotency key, not
 // authentication. The existing queue and server still verify the work owner.
 const FIX_NAMESPACE = new Uint8Array([0x1d,0xfe,0xfc,0x72,0x42,0xc7,0x46,0xb9,0xa1,0xfd,0x34,0xa3,0x8c,0x25,0x13,0x91]);
@@ -28,10 +29,10 @@ function normalizedSession(row, expectedDevice) {
   });
 }
 
-async function fixIdentity(session, observedAt) {
+async function fixIdentity(session, observedAt, measurement = []) {
   const name = new TextEncoder().encode(JSON.stringify([
     session.clientSessionId, session.deviceId, session.locationCode,
-    session.employeeId, session.assignmentEpoch, observedAt,
+    session.employeeId, session.assignmentEpoch, observedAt, ...measurement,
   ]));
   const source = new Uint8Array(FIX_NAMESPACE.length + name.length);
   source.set(FIX_NAMESPACE);
@@ -91,6 +92,9 @@ export function createActiveGpsLifecycle({
   setCaptureTimer = (fn,ms) => setTimeout(fn,ms),
   clearCaptureTimer = id => clearTimeout(id),
   onStatus = () => {},
+  withCaptureLock = operation => globalThis.navigator?.locks?.request
+    ? navigator.locks.request('memphis-active-gps-capture', operation) : operation(),
+  writeCheckpoint = operation => operation(),
 } = {}) {
   if (!storage || typeof deviceId !== 'function' || typeof enqueue !== 'function') {
     throw new Error('Active GPS lifecycle dependencies are incomplete.');
@@ -162,32 +166,44 @@ export function createActiveGpsLifecycle({
         return Object.freeze({ state: 'duplicate_capture' });
       }
       const observedAt = new Date(sample.timestamp).toISOString();
-      const fixId = await fixIdentity(requested, observedAt);
-      if (disposed) return Object.freeze({ state: 'disposed' });
-      if (JSON.stringify(current().session) !== JSON.stringify(requested)) {
-        return Object.freeze({ state: 'session_changed' });
-      }
-      const eventId = `gps:${requested.clientSessionId}:${fixId}`;
-      const payload = Object.freeze({
-        p_location_code: requested.locationCode,
-        p_device_identifier: requested.deviceId,
-        p_latitude: sample.latitude,
-        p_longitude: sample.longitude,
-        p_accuracy_m: sample.accuracy,
-        p_session_uuid: requested.clientSessionId,
-        p_client_event_id: eventId,
-        p_correlation_id: eventId,
-        p_observed_at: observedAt,
+      const [captureKey, fixId] = await Promise.all([
+        fixIdentity(requested, observedAt),
+        fixIdentity(requested, observedAt, [sample.latitude, sample.longitude, sample.accuracy]),
+      ]);
+      // Serialize selection across employee documents. The only extra retained
+      // value is an opaque identity for the last durably queued observation.
+      return withCaptureLock(async () => {
+        if (disposed) return Object.freeze({ state: 'disposed' });
+        if (JSON.stringify(current().session) !== JSON.stringify(requested)) {
+          return Object.freeze({ state: 'session_changed' });
+        }
+        if (storage.getItem(LAST_QUEUED_FIX) === captureKey) {
+          return Object.freeze({ state: 'duplicate_capture' });
+        }
+        const eventId = `gps:${requested.clientSessionId}:${fixId}`;
+        const payload = Object.freeze({
+          p_location_code: requested.locationCode,
+          p_device_identifier: requested.deviceId,
+          p_latitude: sample.latitude,
+          p_longitude: sample.longitude,
+          p_accuracy_m: sample.accuracy,
+          p_session_uuid: requested.clientSessionId,
+          p_client_event_id: eventId,
+          p_correlation_id: eventId,
+          p_observed_at: observedAt,
+        });
+        await enqueue(Object.freeze({ type: 'evaluate_location_proximity_v2', client_id: eventId, payload }));
+        // If the document dies before this checkpoint, the protected outbox
+        // still matches the first row by authority, session and observation
+        // time. Distinct measurement bytes also have distinct operation IDs.
+        await writeCheckpoint(() => {
+          if (JSON.stringify(current().session) === JSON.stringify(requested)) storage.setItem(LAST_QUEUED_FIX, captureKey);
+        });
+        lastSessionId = requested.clientSessionId;
+        lastObservedAt = sample.timestamp;
+        if (!disposed) onStatus({ state: 'queued', sessionId: requested.clientSessionId, observedAt });
+        return Object.freeze({ state: 'queued', payload });
       });
-      await enqueue(Object.freeze({
-        type: 'evaluate_location_proximity_v2',
-        client_id: eventId,
-        payload,
-      }));
-      // Mark a sample consumed only after its exact durable enqueue succeeds.
-      lastSessionId=requested.clientSessionId;lastObservedAt=sample.timestamp;
-      if(!disposed)onStatus({ state: 'queued', sessionId: requested.clientSessionId, observedAt: payload.p_observed_at });
-      return Object.freeze({ state: 'queued', payload });
     }).catch((error) => {
       if(!disposed)onStatus({ state: 'queue_unavailable', sessionId: requested.clientSessionId });
       return Object.freeze({ state: 'queue_unavailable', error });

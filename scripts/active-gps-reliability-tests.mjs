@@ -6,7 +6,7 @@ const started=Date.parse('2026-10-06T12:00:00Z'),position={coords:{latitude:35.1
 function fixture({geo,enqueue,now}={}){
  const row={session_uuid:sid,client_session_id:sid,status:'active',device_id:'KIOSK_08',location_code:'NOCX',employee_id:employee,started_at:new Date(started).toISOString()};
  const map=new Map([['session:'+sid,JSON.stringify(row)]]),queued=[],states=[],timers=new Map();let n=0;
- const storage={get length(){return map.size;},key:i=>[...map.keys()][i],getItem:k=>map.get(k)||null};
+ const storage={get length(){return map.size;},key:i=>[...map.keys()][i],getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v)};
  const lifecycle=createActiveGpsLifecycle({storage,deviceId:()=> 'KIOSK_08',now,enqueue:enqueue|| (async a=>queued.push(a)),geolocation:geo||{getCurrentPosition:done=>done(position)},onStatus:s=>states.push(s),setTimer:()=>1,clearTimer:()=>{},setCaptureTimer:fn=>{timers.set(++n,fn);return n;},clearCaptureTimer:id=>timers.delete(id)});
  return{row,map,storage,queued,states,timers,lifecycle,update:p=>map.set('session:'+sid,JSON.stringify({...row,...p}))};
 }

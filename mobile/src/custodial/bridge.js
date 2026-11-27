@@ -2856,6 +2856,7 @@ export function installCustodialBridge({ nativeApplicationSource = null } = {}) 
     if (activeGpsLifecycle) return activeGpsLifecycle;
     activeGpsLifecycle = createActiveGpsLifecycle({
       storage: localStorage, deviceId, geolocation: navigator.geolocation,
+      writeCheckpoint: operation => security.mutateProtectedWork(operation, { requireEnrollment: true }),
       enqueue: async (action) => {
         const sync = window.MemphisScanSync;
         if (typeof sync?.enqueue !== 'function' || await sync.ready !== true) {

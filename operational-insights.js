@@ -603,23 +603,19 @@
     if(prior && prior.preview_digest!==reference.preview_digest)throw Error('Saved archive reference changed.');
     storage.setItem(key,JSON.stringify(reference));
   }
-  function readOriginal(owner) {
+  function pendingArchiveIds(owner) {
     const storage=window.localStorage,legacyKey=legacyArchiveKey(owner);
     // Migrate a surviving old-tab reference before releasing it. Store only
     // the original preview identity and digest.
     const legacy=parseArchiveReference(window.sessionStorage.getItem(legacyKey));
     if(legacy){saveOriginal(owner,legacy);window.sessionStorage.removeItem(legacyKey);}
-    const prefix=archiveStoragePrefix(owner),keys=[];
+    const prefix=archiveStoragePrefix(owner),ids=[];
     for(let i=0;i<storage.length;i++){
       const key=storage.key(i);
-      if(key?.startsWith(prefix))keys.push(key);
+      if(key?.startsWith(prefix))ids.push(key.slice(prefix.length));
     }
     // One key per request keeps simultaneously pending tabs recoverable.
-    for(const key of keys.sort()){
-      const reference=parseArchiveReference(storage.getItem(key),key.slice(prefix.length));
-      if(reference)return reference;
-    }
-    return null;
+    return ids.sort();
   }
   function releaseOriginal(owner,reference) {
     const storage=window.localStorage,key=archiveStorageKey(owner,reference.preview_id);
@@ -630,6 +626,8 @@
     {method:'POST',body,operationId:body.preview_id,contract:'insights.archive.v1'});
   function archiveControls(active,check) {
     for(const [id,visible] of [['confirm',active],['check',check]]){const b=archiveButton(id);if(b){b.hidden=!visible;b.disabled=!visible||archiveBusy;}}
+    const choice=document.getElementById('test-archive-choice'),select=document.getElementById('test-archive-request');
+    if(choice && select)choice.hidden=!check || select.options.length<2;
   }
   function showArchive(packet,expected,owner,generation) {
     if (pageClosed || owner!==archiveRecoveryBinding() || generation!==archiveGeneration) return;
@@ -667,7 +665,7 @@
     content.append(list);const reason=document.createElement('p');reason.textContent='Reason: '+packet.reason;content.append(reason);
     reviewedArchive={owner,generation,preview_id:packet.preview_id,preview_digest:packet.preview_digest};
     status.textContent='Review these records. Archiving excludes them from Insights and preserves their original history.';
-    archiveControls(true,false);
+    showArchiveRecoveryControl(owner,true);
   }
   async function archiveAction(action) {
     const owner=archiveRecoveryBinding();
@@ -679,13 +677,19 @@
     panel.hidden=false;archiveControls(false,false);
     let recoverable=false;
     try{
-      const held=readOriginal(owner);
+      const ids=pendingArchiveIds(owner);
       let request;
-      if(action==='check' || held && action==='preview'){if(!held)throw Error('No pending archive to check.');request=held;action='status';recoverable=true;}
+      if(action==='check' || ids.length && action==='preview'){
+        const id=document.getElementById('test-archive-request')?.value || ids[0];
+        if(!ids.includes(id))throw Error('This archive request is no longer pending.');
+        request=parseArchiveReference(window.localStorage.getItem(archiveStorageKey(owner,id)),id);
+        if(!request)throw Error('This archive request is no longer pending.');
+        action='status';recoverable=true;
+      }
       else if(action==='confirm') {
         if(!view || view.owner!==owner || view.generation!==generation-1) throw Error('Review your current selection first.');
         request={preview_id:view.preview_id,preview_digest:view.preview_digest};
-        if(held && (held.preview_id!==request.preview_id || held.preview_digest!==request.preview_digest)) throw Error('Check the previous archive first.');
+        if(ids.length && !ids.includes(request.preview_id))throw Error('Check the previous archive first.');
         saveOriginal(owner,request);archiveConfirming=owner;
         recoverable=true;
       } else {
@@ -698,7 +702,7 @@
     }catch(error){
       if(owner===archiveRecoveryBinding() && generation===archiveGeneration){
         status.textContent=recoverable?'The original archive needs verification. Check its status.':safe(error);
-        archiveBusy=false;archiveControls(false,recoverable);
+        archiveBusy=false;showArchiveRecoveryControl(owner);
       }
     }finally{
       archiveBusy=false;archiveConfirming=null;
@@ -706,19 +710,40 @@
     }
   }
   for(const action of ['preview','confirm','check'])archiveButton(action)?.addEventListener('click',()=>void archiveAction(action));
+  document.getElementById('test-archive-request')?.addEventListener('change',()=>{
+    if(archiveBusy)return;
+    archiveGeneration++;reviewedArchive=null;
+    document.getElementById('test-archive-content').textContent='';
+    showPendingArchive();
+  });
   function showPendingArchive(){
     const owner=archiveRecoveryBinding();if(pageClosed || archiveBusy || reviewedArchive || !owner || !archivePanel())return;
-    try{if(!readOriginal(owner))return;archivePanel().hidden=false;document.getElementById('test-archive-status').textContent='A previous archive needs verification.';archiveControls(false,true);}
-    catch{setStatus('Saved archive status unavailable.','error');}
+    const count=showArchiveRecoveryControl(owner);
+    if(count){
+      archivePanel().hidden=false;
+      document.getElementById('test-archive-status').textContent=count===1?'A previous archive needs verification.':'Choose a pending archive request to check.';
+    }
   }
-  function showArchiveRecoveryControl(owner){
-    try{archiveControls(false,Boolean(readOriginal(owner)));}
-    catch{setStatus('Saved archive status unavailable.','error');}
+  function showArchiveRecoveryControl(owner,active=false){
+    try{
+      const ids=pendingArchiveIds(owner),select=document.getElementById('test-archive-request');
+      if(select){
+        const selected=select.value;
+        select.replaceChildren(...ids.map(id=>{
+          const option=document.createElement('option');option.value=id;option.textContent=id;return option;
+        }));
+        if(ids.includes(selected))select.value=selected;
+      }
+      archiveControls(active,active?ids.length>1:ids.length>0);
+      return ids.length;
+    }catch{archiveControls(false,false);setStatus('Saved archive status unavailable.','error');return 0;}
   }
   function revalidateArchive(event){
     const owner=archiveRecoveryBinding(),authority=owner?JSON.stringify([owner,correctionBinding()]):null;
     if(authority!==archiveAuthority){
-      archiveAuthority=authority;clearArchivePreview();return;
+      archiveAuthority=authority;
+      document.getElementById('test-archive-request')?.replaceChildren();
+      clearArchivePreview();return;
     }
     if(owner && archivePanel() && event?.type==='storage'
       && (event.key===null || event.key?.startsWith(archiveStoragePrefix(owner))) && !reviewedArchive && !archiveBusy){
