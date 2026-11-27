@@ -1316,11 +1316,6 @@ public final class CustodialNativeVaultPlugin extends Plugin {
         }
         Object deviceValue = ((Map<?, ?>) installationValue).get("device_id");
         String deviceId = deviceValue == null ? "" : deviceValue.toString();
-        long now = System.currentTimeMillis();
-        long elapsed = observedElapsed;
-        int bootCount = observedBoot;
-        if (elapsed < 0 || bootCount < 0 || bootCount != currentBootCount()
-            || elapsed > SystemClock.elapsedRealtime()) throw new VaultFailure("custodial_native_scan_intent_refused");
         String locationCode = locationCodeFromScanUrl(value);
         if (locationCode.isEmpty()) throw new VaultFailure("custodial_native_scan_intent_refused");
         String entryId = canonicalUuid(requestedEntryId);
@@ -1333,48 +1328,65 @@ public final class CustodialNativeVaultPlugin extends Plugin {
         record.put("location_code", locationCode);
         record.put("url", value);
         if (!identity.isEmpty()) record.put("native_tag_identity", identity);
-        record.put("created_at", VaultTimestamps.fromEpochMillisExact(now));
-        record.put("created_elapsed_ms", elapsed);
+        record.put("created_elapsed_ms", observedElapsed);
         record.put("created_sequence", scanEntrySequence.incrementAndGet());
-        record.put("expires_at", VaultTimestamps.fromEpochMillisExact(now + SCAN_ENTRY_TTL_MS));
-        record.put("expires_elapsed_ms", elapsed + SCAN_ENTRY_TTL_MS);
-        record.put("boot_count", bootCount);
+        record.put("boot_count", observedBoot);
         record.put("client_session_id", null);
         record.put("action", null);
         synchronized (scanEntries) {
             requireScanJournalReady();
-            Map<String, Map<String, Object>> previous = copyScanEntriesLocked();
-            purgeExpiredScanEntriesLocked(elapsed, bootCount);
-            Map<String, Object> existing = scanEntries.get(entryId);
-            if (existing != null) {
-                if (!identity.equals(PhysicalNfcTagIdentity.fromRecord(existing))
-                    || !value.equals(existing.get("url"))
-                    || !source.equals(existing.get("entry_source"))
-                    || !deviceId.equals(existing.get("device_id"))
-                    || !locationCode.equals(existing.get("location_code"))
-                    || existing.get("client_session_id") != null
-                    || existing.get("action") != null) {
-                    throw new VaultFailure("custodial_native_nfc_handoff_replayed");
-                }
-                if (!scanEntries.equals(previous)) persistScanEntriesLocked(previous);
-                return publicScanEntry(existing);
+            Map<String, Map<String, Object>> next = new LinkedHashMap<>(scanEntries);
+            Map<String, Object> retained = stageScanEntry(next, record, allowCreate,
+                SystemClock.elapsedRealtime(), currentBootCount(), System.currentTimeMillis());
+            if (!next.equals(scanEntries)) {
+                if (offlineAuthorityStore != null) offlineAuthorityStore.saveScanEntries(next);
+                scanEntries.clear();
+                scanEntries.putAll(next);
             }
-            if (!allowCreate) throw new VaultFailure("custodial_native_nfc_handoff_replayed");
-            if (scanEntries.size() >= MAX_SCAN_ENTRIES) {
-                Map.Entry<String, Map<String, Object>> oldest = scanEntries.entrySet().stream()
-                    .filter(entry -> entry.getValue().get("client_session_id") == null)
-                    .min(java.util.Comparator
-                        .comparingLong((Map.Entry<String, Map<String, Object>> entry) -> number(entry.getValue().get("created_sequence")))
-                        .thenComparing(Map.Entry::getKey))
-                    .orElse(null);
-                if (oldest == null || !scanEntries.remove(oldest.getKey(), oldest.getValue())) {
-                    throw new VaultFailure("custodial_native_scan_capacity_reached");
-                }
-            }
-            scanEntries.put(entryId, record);
-            persistScanEntriesLocked(previous);
+            return publicScanEntry(retained);
         }
-        return publicScanEntry(record);
+    }
+
+    static Map<String, Object> stageScanEntry(Map<String, Map<String, Object>> entries,
+        Map<String, Object> record, boolean allowCreate, long nowElapsed, int boot, long nowWall) throws VaultFailure {
+        long observed = number(record.get("created_elapsed_ms"));
+        if (observed < 0 || boot < 0 || number(record.get("boot_count")) != boot
+            || observed > nowElapsed || nowElapsed - observed >= SCAN_ENTRY_TTL_MS) {
+            throw new VaultFailure("custodial_native_scan_intent_refused");
+        }
+        // A recovered tag keeps its physical read time. Other tags age against the current clock.
+        long observedWall = nowWall - (nowElapsed - observed);
+        record.put("created_at", VaultTimestamps.fromEpochMillisExact(observedWall));
+        record.put("expires_at", VaultTimestamps.fromEpochMillisExact(observedWall + SCAN_ENTRY_TTL_MS));
+        record.put("expires_elapsed_ms", observed + SCAN_ENTRY_TTL_MS);
+        entries.entrySet().removeIf(item -> expiredScanEntry(item.getValue(), nowElapsed, boot));
+        String entryId = (String)record.get("entry_id");
+        Map<String, Object> existing = entries.get(entryId);
+        if (existing != null) {
+            if (!PhysicalNfcTagIdentity.fromRecord(record).equals(PhysicalNfcTagIdentity.fromRecord(existing))
+                || !record.get("url").equals(existing.get("url"))
+                || !record.get("entry_source").equals(existing.get("entry_source"))
+                || !record.get("device_id").equals(existing.get("device_id"))
+                || !record.get("location_code").equals(existing.get("location_code"))
+                || existing.get("client_session_id") != null || existing.get("action") != null) {
+                throw new VaultFailure("custodial_native_nfc_handoff_replayed");
+            }
+            return existing;
+        }
+        if (!allowCreate) throw new VaultFailure("custodial_native_nfc_handoff_replayed");
+        if (entries.size() >= MAX_SCAN_ENTRIES) {
+            Map.Entry<String, Map<String, Object>> oldest = entries.entrySet().stream()
+                .filter(entry -> entry.getValue().get("client_session_id") == null)
+                .min(java.util.Comparator
+                    .comparingLong((Map.Entry<String, Map<String, Object>> entry) -> number(entry.getValue().get("created_sequence")))
+                    .thenComparing(Map.Entry::getKey))
+                .orElse(null);
+            if (oldest == null || !entries.remove(oldest.getKey(), oldest.getValue())) {
+                throw new VaultFailure("custodial_native_scan_capacity_reached");
+            }
+        }
+        entries.put(entryId, record);
+        return record;
     }
 
     private static Map<String, Object> publicScanEntry(Map<String, Object> record) {
@@ -1488,7 +1500,7 @@ public final class CustodialNativeVaultPlugin extends Plugin {
         return scanEntries.entrySet().removeIf(entry -> expiredScanEntry(entry.getValue(), elapsed, bootCount));
     }
 
-    private static boolean structurallyValidScanEntry(String entryId, Map<String, Object> record) {
+    static boolean structurallyValidScanEntry(String entryId, Map<String, Object> record) {
         if (record == null || record.size() != (record.containsKey("native_tag_identity") ? 15 : 14)) return false;
         if (record.containsKey("native_tag_identity")
             && !PhysicalNfcTagIdentity.valid(PhysicalNfcTagIdentity.fromRecord(record))) return false;

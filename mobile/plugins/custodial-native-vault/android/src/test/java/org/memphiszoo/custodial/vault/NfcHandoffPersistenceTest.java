@@ -9,6 +9,66 @@ public final class NfcHandoffPersistenceTest {
     static final String URL="memphiszoo://scan?code=NOCX", ID="nfc-a.v1:04010203040506";
     static final String KEY="native_nfc_handoffs";
     static final String GENERATION="native_nfc_original_write_generation.v1";
+    @Test public void delayedClaimKeepsNewerScanAndTheOriginalPhysicalExpiries() throws Exception {
+        var preferences = new PhysicalTagOccurrenceTest.Preferences();
+        var initial = store(preferences);
+        String older = NativeNfcScanHandoff.record(initial, URL, 1000, 7);
+        String newer = NativeNfcScanHandoff.record(initial, URL, 2000, 7);
+        long originWall = 1_800_000_000_000L;
+        String newerId = null, olderId = null;
+        for (String id : List.of(newer, older)) {
+            var reopened = store(preferences);
+            var handoff = NativeNfcScanHandoff.require(reopened, id, 4000, 7);
+            var entries = reopened.loadScanEntries();
+            var incoming = new LinkedHashMap<String,Object>();
+            for (String field : List.of("entry_id", "url", "created_elapsed_ms", "boot_count")) {
+                incoming.put(field, handoff.get(field));
+            }
+            incoming.put("schema_version", "scan-entry-attestation.v1");
+            incoming.put("created_sequence", (long)entries.size() + 1);
+            incoming.put("client_session_id", null);
+            incoming.put("action", null);
+            incoming.put("entry_source", "native-nfc");
+            incoming.put("location_code", "NOCX");
+            incoming.put("device_id", "KIOSK_08");
+            var accepted = CustodialNativeVaultPlugin.stageScanEntry(entries, incoming, true, 4000, 7, originWall + 4000);
+            String entryId = (String)accepted.get("entry_id");
+            reopened.saveScanEntries(entries);
+            NativeNfcScanHandoff.markClaimed(reopened, id, entryId, 4000, 7);
+            if (id.equals(newer)) newerId = entryId; else olderId = entryId;
+        }
+        var afterRestart = store(preferences).loadScanEntries();
+        assertEquals(Set.of(olderId, newerId), afterRestart.keySet());
+        long ttl = 15L * 60 * 1000;
+        var first = afterRestart.get(olderId);
+        var second = afterRestart.get(newerId);
+        assertEquals(1000 + ttl, ((Number)first.get("expires_elapsed_ms")).longValue());
+        assertEquals(2000 + ttl, ((Number)second.get("expires_elapsed_ms")).longValue());
+        assertEquals(VaultTimestamps.fromEpochMillisExact(originWall + 1000 + ttl), first.get("expires_at"));
+        for (long now : new long[]{999, 1000 + ttl}) {
+            PhysicalTagOccurrenceTest.refused("custodial_native_scan_intent_refused", () ->
+                CustodialNativeVaultPlugin.stageScanEntry(afterRestart, new HashMap<>(first), true, now, 7, originWall + now));
+        }
+        PhysicalTagOccurrenceTest.refused("custodial_native_scan_intent_refused", () ->
+            CustodialNativeVaultPlugin.stageScanEntry(afterRestart, new HashMap<>(second), false, 5000, 8, originWall + 5000));
+        assertEquals(Set.of(olderId, newerId), afterRestart.keySet());
+        var replay = CustodialNativeVaultPlugin.stageScanEntry(afterRestart, new HashMap<>(second), false,
+            1000 + ttl, 7, originWall + 1000 + ttl);
+        assertEquals(Set.of(newerId), afterRestart.keySet());
+        assertEquals(second.get("expires_at"), replay.get("expires_at"));
+        store(preferences).saveScanEntries(afterRestart);
+        assertEquals(Set.of(newerId), store(preferences).loadScanEntries().keySet());
+        assertTrue(CustodialNativeVaultPlugin.structurallyValidScanEntry(olderId, first));
+        assertTrue(CustodialNativeVaultPlugin.structurallyValidScanEntry(newerId, replay));
+        var finished = new HashMap<String,Object>(first);
+        finished.put("client_session_id", UUID.randomUUID().toString());
+        finished.put("action", "finish");
+        afterRestart.put(olderId, finished);
+        CustodialNativeVaultPlugin.stageScanEntry(afterRestart, new HashMap<>(second), false,
+            1000 + ttl, 7, originWall + 1000 + ttl);
+        assertSame(finished, afterRestart.get(olderId));
+    }
+
     static void originalRowsUnchangedExceptNativeAttemptGeneration(Map<String,Object> before,Map<String,Object> after)throws Exception {
         var first=new HashMap<String,Object>(before);var second=new HashMap<String,Object>(after);
         first.remove(GENERATION);Object generation=second.remove(GENERATION);

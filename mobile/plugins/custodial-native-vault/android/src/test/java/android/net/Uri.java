@@ -6,6 +6,12 @@ public final class Uri {
     private Uri(String value) { this.value = java.net.URI.create(value); }
     public static Uri parse(String value) { return new Uri(value); }
     public String getScheme() { return value.getScheme(); }
+    public String getHost() { return value.getHost(); }
+    public String getPath() { return value.getPath(); }
+    public String getQueryParameter(String name) {
+        java.util.List<String> values = getQueryParameters(name);
+        return values.isEmpty() ? null : values.get(0);
+    }
     public java.util.List<String> getQueryParameters(String name) {
         java.util.List<String> result = new java.util.ArrayList<>();
         String query = value.getRawQuery();

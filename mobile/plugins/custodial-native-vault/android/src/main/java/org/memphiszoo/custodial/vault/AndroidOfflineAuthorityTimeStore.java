@@ -1264,7 +1264,12 @@ final class AndroidOfflineAuthorityTimeStore implements OfflineAuthorityTime.Off
                 if (!entry.getKey().equals(String.valueOf(entry.getValue().get("entry_id")))) {
                     throw new VaultFailure("custodial_native_scan_journal_refused");
                 }
-                encodedEntries.put(new JSONObject(entry.getValue()));
+                // Preserve explicit unbound fields across JSON implementations and process restarts.
+                JSONObject row = new JSONObject();
+                for (Map.Entry<String, Object> field : entry.getValue().entrySet()) {
+                    row.put(field.getKey(), field.getValue() == null ? JSONObject.NULL : field.getValue());
+                }
+                encodedEntries.put(row);
             }
             JSONObject value = new JSONObject();
             value.put("entries", encodedEntries);
