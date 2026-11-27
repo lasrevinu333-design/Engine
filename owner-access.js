@@ -4,10 +4,10 @@
   const status=document.getElementById('status'),stateLabel=document.getElementById('coverage-state');
   const enable=document.getElementById('enable'),disable=document.getElementById('disable');
   let current=null,busy=false;
-  function show(data){
+  function show(data,preserveEnd=false){
     current=data;
     stateLabel.textContent=data.enabled?'Absence coverage is enabled until '+new Date(data.ends_at).toLocaleString()+'.':'Absence coverage is off. Other managers remain read-only except for scan-ticket closure.';
-    if(data.ends_at){const date=new Date(data.ends_at);date.setMinutes(date.getMinutes()-date.getTimezoneOffset());end.value=date.toISOString().slice(0,16);}
+    if(data.ends_at&&!preserveEnd){const date=new Date(data.ends_at);date.setMinutes(date.getMinutes()-date.getTimezoneOffset());end.value=date.toISOString().slice(0,16);}
   }
   async function save(enabled){
     if(busy||!current)return;
@@ -19,13 +19,17 @@
     catch(error){status.textContent=error.message||'Not saved.';try{show(await window.MemphisAuth.ownerCoverage());}catch{}}
     finally{busy=false;enable.disabled=disable.disabled=false;}
   }
+    form.addEventListener('submit',event=>{event.preventDefault();void save(true);});
+    disable.addEventListener('click',()=>void save(false));
   try{
     await window.MemphisAuth.requireOpsManagerSession({redirect:true,interactive:false,throwOnFailure:true});
     form.hidden=!window.MemphisAuth.canMutateOpsManagerSurface();
     document.getElementById('timezone').textContent='Time zone: '+Intl.DateTimeFormat().resolvedOptions().timeZone;
     const tomorrow=new Date(Date.now()+86400000);tomorrow.setMinutes(tomorrow.getMinutes()-tomorrow.getTimezoneOffset());end.value=tomorrow.toISOString().slice(0,16);
-    show(await window.MemphisAuth.ownerCoverage());
-    form.addEventListener('submit',event=>{event.preventDefault();void save(true);});
-    disable.addEventListener('click',()=>void save(false));
+    let endEdited=false;
+    end.addEventListener('input',()=>{endEdited=true;},{once:true});
+    const coverage=await window.MemphisAuth.ownerCoverage();
+    show(coverage,endEdited);
+    enable.disabled=disable.disabled=false;
   }catch(error){status.textContent=error.message||'Coverage settings are unavailable.';form.hidden=true;}
 })();

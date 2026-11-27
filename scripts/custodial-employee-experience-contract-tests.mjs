@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import './feedback-outbox-binding-tests.mjs';
@@ -130,7 +131,8 @@ assert.match(schedule, /memphis:schedule-refresh/);
 assert.match(messages, /<title>Messages<\/title>/);
 assert.match(messages, /chatscope-messenger\.css\?v=release-2026\.09\.16\.chatscope-v2/);
 assert.match(messages, /chatscope-mobile-overrides\.css\?v=2026\.11\.14\.messenger-toolbar-r53/);
-assert.match(messages, /chatscope-messenger\.js\?v=release-2026\.09\.16\.chatscope-v2/);
+const messengerRevision=createHash('sha256').update(read('chatscope-messenger.js')).digest('hex').slice(0,12);
+assert.ok(messages.includes(`src="./chatscope-messenger.js?v=${messengerRevision}"`),'Messages loads the exact registered Messenger bundle');
 assert.match(messenger, /<h2>\{EMPLOYEE_CONTEXT \? 'New Message' : 'Start Conversation'\}<\/h2>/);
 assert.match(messenger, /Tap the person you want to message/);
 assert.match(messenger, /\/thread\/direct/);

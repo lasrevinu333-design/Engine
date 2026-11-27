@@ -39,6 +39,7 @@ const WEB_LIFECYCLE_PROFILE_SHA='a414732e10fde9ddf4978fd67985984573588198e2c48bb
 const MANAGER_RECOVERY_PROFILE_SHA='190aad455944e05763a647ce2313257a94107f800f7095837afab4c6677a4670';
 const STAFFING_TRANSITION_PROFILE_SHA='36197b398477eb4f42fa22d3ca1beeae15eba900e6ce3b2be48eb1b3588d509d';
 const PHONE_SETUP_REPAIRS_PROFILE_SHA='2854ee28ab41b016fc2f5ced5f4e74e53b46ce2a34959b1bfd43ee20f109a9b9';
+const FORM_READINESS_PROFILE_SHA='08bcd91c6a6a5caeed5e1bb3b5d31a403be949caf9ea97d626844787f92bf2f4';
 const DASHBOARD_CLOSURE_PROFILE_SHA='a7252a0b3777de9cf5aed4864958a679c861f04f67991e10e38e5af0c111de6c';
 const ADMIN_SESSION_PROFILE_SHA='55d2963a08a84613d738d507a7d0f770ba0a0326aaa77d09449d9e22e3e3a850';
 const GUEST_ISSUES_PROFILE_SHA='b85be1c4a7a294f5316c90ac8450a636fa86cb766e7c1640a374b422624b31d4';
@@ -51,7 +52,7 @@ const BASECAMP_R34_PROFILE_SHA='113e0647421cfbb6b3dc8cfc2a21757e15446f27bd65c64b
 const sha=value=>createHash('sha256').update(value).digest('hex');
 const freeze=value=>{if(value&&typeof value==='object'){Object.values(value).forEach(freeze);Object.freeze(value);}return value;};
 export function validateCurrentGpsQualification(value){
- const integrationRepair=[INTEGRATION_REPAIR_PROFILE_SHA,CLOCK_NAVIGATION_PROFILE_SHA,RETAINED_FEEDBACK_PROFILE_SHA,WEB_LIFECYCLE_PROFILE_SHA,MANAGER_RECOVERY_PROFILE_SHA,STAFFING_TRANSITION_PROFILE_SHA,AUDITED_V88_PROFILE_SHA,PHONE_SETUP_REPAIRS_PROFILE_SHA,REMINDER_OPEN_PROFILE_SHA,CREDENTIAL_AND_HANDOUT_PROFILE_SHA,WEEKLY_SESSION_PROFILE_SHA,EVENTS_VIEW_PROFILE_SHA,GUEST_ISSUES_PROFILE_SHA,ADMIN_SESSION_PROFILE_SHA,DASHBOARD_CLOSURE_PROFILE_SHA].includes(sha(JSON.stringify(value)));
+ const integrationRepair=[INTEGRATION_REPAIR_PROFILE_SHA,CLOCK_NAVIGATION_PROFILE_SHA,RETAINED_FEEDBACK_PROFILE_SHA,WEB_LIFECYCLE_PROFILE_SHA,MANAGER_RECOVERY_PROFILE_SHA,STAFFING_TRANSITION_PROFILE_SHA,AUDITED_V88_PROFILE_SHA,PHONE_SETUP_REPAIRS_PROFILE_SHA,REMINDER_OPEN_PROFILE_SHA,CREDENTIAL_AND_HANDOUT_PROFILE_SHA,WEEKLY_SESSION_PROFILE_SHA,EVENTS_VIEW_PROFILE_SHA,GUEST_ISSUES_PROFILE_SHA,ADMIN_SESSION_PROFILE_SHA,DASHBOARD_CLOSURE_PROFILE_SHA,FORM_READINESS_PROFILE_SHA].includes(sha(JSON.stringify(value)));
  assert.ok(integrationRepair||[PROFILE_SHA,DIAGNOSTIC_PROFILE_SHA,PRESENTATION_PROFILE_SHA,TERRACOTTA_PROFILE_SHA,TIMING_PROFILE_SHA,WEB_READINESS_PROFILE_SHA,STARTUP_MESSENGER_PROFILE_SHA,STARTUP_MESSENGER_R21_PROFILE_SHA,STARTUP_MESSENGER_R22_PROFILE_SHA,BASECAMP_R29_PROFILE_SHA,BASECAMP_R30_PROFILE_SHA,BASECAMP_R31_PROFILE_SHA,BASECAMP_R32_PROFILE_SHA,BASECAMP_R33_PROFILE_SHA,BASECAMP_R34_PROFILE_SHA,AUDIT_R42_PROFILE_SHA,AUDIT_R44_PROFILE_SHA,AUDIT_R44B_PROFILE_SHA,AUDIT_R61_PROFILE_SHA,AUDIT_R63_PROFILE_SHA,REPAIR_R79_PROFILE_SHA,WEEK_PERIMETER_PROFILE_SHA,NOTIFICATION_DEADLINE_PROFILE_SHA,NOTIFICATION_PRESENTATION_PROFILE_SHA,PROVIDER_STORAGE_PROFILE_SHA,MESSENGER_VOICE_PROFILE_SHA,MESSENGER_EXPEDITED_PROFILE_SHA].includes(sha(JSON.stringify(value))),'Exact registered source profile; independent review and runtime admission remain separate');
  assert.equal(value.schema,'custodial.current-gps-source-qualification.v1');
  for(const key of ['runtime_admission','release_admission','native_authority','hardware_acceptance','historical_pins_rewritten'])assert.equal(value[key],false);
@@ -127,6 +128,7 @@ function applyNotificationOverlay(profile,relativePath,expected){
  if(overlay.retainedFeedbackHistory)result.retainedFeedbackHistory=overlay.retainedFeedbackHistory;
  if(overlay.webHistory)result.webHistory=overlay.webHistory;
  if(overlay.releaseRepairHistory)result.releaseRepairHistory=overlay.releaseRepairHistory;
+ if(overlay.formReadinessHistory)result.formReadinessHistory=overlay.formReadinessHistory;
  if(overlay.dashboardClosureHistory)result.dashboardClosureHistory=overlay.dashboardClosureHistory;
  if(overlay.adminSessionHistory)result.adminSessionHistory=overlay.adminSessionHistory;
  if(overlay.guestIssuesHistory)result.guestIssuesHistory=overlay.guestIssuesHistory;
@@ -178,7 +180,8 @@ const eventsViewProfile=applyNotificationOverlay(weeklySessionProfile,'./fixture
 const guestIssuesProfile=applyNotificationOverlay(eventsViewProfile,'./fixtures/current-gps-guest-issues-overlay.json',GUEST_ISSUES_PROFILE_SHA);
 const adminSessionProfile=applyNotificationOverlay(guestIssuesProfile,'./fixtures/current-gps-admin-session-overlay.json',ADMIN_SESSION_PROFILE_SHA);
 const dashboardClosureProfile=applyNotificationOverlay(adminSessionProfile,'./fixtures/current-gps-dashboard-closure-overlay.json',DASHBOARD_CLOSURE_PROFILE_SHA);
-export const currentGpsQualification=freeze(validateCurrentGpsQualification(dashboardClosureProfile));
+const formReadinessProfile=applyNotificationOverlay(dashboardClosureProfile,'./fixtures/current-gps-form-readiness-overlay.json',FORM_READINESS_PROFILE_SHA);
+export const currentGpsQualification=freeze(validateCurrentGpsQualification(formReadinessProfile));
 const all=[...currentGpsQualification.main_java,...currentGpsQualification.test_java,...currentGpsQualification.auxiliary,...currentGpsQualification.core_sources,...(currentGpsQualification.presentation_sources||[])];
 const byPath=new Map(all.map(row=>[row.path,row]));
 const aliases=new Map(Object.entries(currentGpsQualification.basename_aliases));
@@ -236,7 +239,7 @@ export function assertBoundCurrentGpsSource(name,source){
 // verifies the entire tree before returning a transformed view.
 function normalizeClockNavigation(path,source){
  const histories=[
-  currentGpsQualification.dashboardClosureHistory,currentGpsQualification.adminSessionHistory,currentGpsQualification.guestIssuesHistory,currentGpsQualification.eventsViewHistory,currentGpsQualification.weeklySessionHistory,currentGpsQualification.credentialAndHandoutHistory,currentGpsQualification.reminderOpenHistory,currentGpsQualification.phoneSetupRepairHistory,currentGpsQualification.releaseRepairHistory,currentGpsQualification.staffingTransitionHistory,
+  currentGpsQualification.formReadinessHistory,currentGpsQualification.dashboardClosureHistory,currentGpsQualification.adminSessionHistory,currentGpsQualification.guestIssuesHistory,currentGpsQualification.eventsViewHistory,currentGpsQualification.weeklySessionHistory,currentGpsQualification.credentialAndHandoutHistory,currentGpsQualification.reminderOpenHistory,currentGpsQualification.phoneSetupRepairHistory,currentGpsQualification.releaseRepairHistory,currentGpsQualification.staffingTransitionHistory,
   currentGpsQualification.managerRecoveryHistory,currentGpsQualification.webHistory,
   currentGpsQualification.retainedFeedbackHistory,currentGpsQualification.clockHistory,
  ];
