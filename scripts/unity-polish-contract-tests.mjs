@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -42,6 +43,12 @@ for (const [file, context] of secondaryPages) {
     assert.match(source,/new URL\('\.\/start_page1\.html',window\.location\.href\)/);
     assert.match(source,/window\.location\.replace\(target\.toString\(\)\)/);
     assert.doesNotMatch(source,/<form\b|<input\b|\bfetch\(/i,'the redirect cannot accept or submit credentials');
+    const alias=source.match(/<script>([\s\S]*?)<\/script>/)[1];
+    let destination;
+    const href='https://fixture.invalid/Engine/manager-access.html?hub=manager&device=KIOSK_08&origin=messenger&unrelated=drop#old';
+    vm.runInNewContext(alias,{URL,window:{location:{href,replace:value=>{destination=value;}}}});
+    assert.equal(destination,'https://fixture.invalid/Engine/start_page1.html?hub=manager&device=KIOSK_08&origin=messenger');
+    assert.match(read('start_page1.html'),/href="\.\/memphis-ui\.css[^"]*"/);
     continue;
   }
   if(file==='schedule-simple.html'||file==='schedule.html'){

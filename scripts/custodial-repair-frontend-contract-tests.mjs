@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import vm from 'node:vm';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -31,8 +32,7 @@ function extractFunctionSource(source, name) {
 }
 
 assert.equal(manifest.release_id, 'release-2026.07.19.custodial-v3.12');
-// The current compatibility declaration is bound to actual isolated304
-// schema evidence. This does not grant production, review or pair admission.
+// Preserve the original isolated source-304 evidence alongside the current binding.
 const declaredSchemaCaptureBytes = fs.readFileSync(path.resolve(root, 'scripts/fixtures/current304-schema-source-binding.json'));
 assert.equal(createHash('sha256').update(declaredSchemaCaptureBytes).digest('hex'), '7dff142e97c38f786b733f95a600838d72637da2d407b44f49e59043c55dd928');
 const declaredSchemaCapture = JSON.parse(declaredSchemaCaptureBytes);
@@ -43,7 +43,10 @@ assert.equal(declaredSchemaCapture.retained_source304_successor.expected_fingerp
 for (const field of ['production', 'independent_review', 'release_admission', 'frontend_pair_admission']) {
   assert.equal(declaredSchemaCapture[field], false);
 }
-assert.equal(manifest.schema_fingerprint, declaredSchemaCapture.schema_fingerprint);
+assert.equal(declaredSchemaCapture.schema_fingerprint,'ff233923ac21cd46b70985a9eaeb20dbb2a4c0bdc6f69f527159d437ed893440');
+const currentBinding=fs.readFileSync(path.resolve(root,'scripts/fixtures/current311-schema-source-binding.json'));
+assert.equal(createHash('sha256').update(currentBinding).digest('hex'),'2f54a4007531a483fddfdf97127dc63c76d7eb29ef2ad325c20c5c50e8369427');
+assert.equal(manifest.schema_fingerprint,JSON.parse(currentBinding).schema_fingerprint);
 assert.equal(manifest.api_contract_versions.scan, 'scan.v4.snapshot-bound-authority');
 assert.equal(manifest.api_contract_versions.messaging, 'messaging.v5');
 assert.deepEqual(manifest.queue_compatibility_versions.messaging, ['local-storage-outbox-v1']);
@@ -111,7 +114,28 @@ const queueLockSource = sharedSync.slice(queueLockStart, queueLockEnd);
 assert.match(queueLockSource, /typeof navigator\.locks\?\.request === 'function'/);
 assert.match(queueLockSource, /const options = \{ mode: 'exclusive' \}/);
 assert.match(queueLockSource, /if \(ifAvailable\) options\.ifAvailable = true/);
-assert.match(queueLockSource, /return navigator\.locks\.request\(CONFIG\.WEB_LOCK_NAME, options, \(lock\) => lock \? operation\(\{ recoverClaimsImmediately: true \}\) : false\)/);
+const liveQueueOwners=new WeakSet();
+let granted=true,requested=null;
+const fixture={liveQueueOwners,CONFIG:{WEB_LOCK_NAME:'synthetic-queue'},navigator:{locks:{
+  request:(name,options,callback)=>{requested={name,mode:options.mode,ifAvailable:options.ifAvailable};return callback(granted?{}:null);}
+}},queueSecurityUnavailable:()=>new Error('unavailable')};
+const withLock=vm.runInNewContext(queueLockSource+'\nwithQueueLock',fixture);
+let owner;
+await withLock(async context=>{
+  owner=context.queueOwner;
+  assert.ok(liveQueueOwners.has(owner));
+  assert.equal(context.recoverClaimsImmediately,true);
+  await Promise.resolve();
+  assert.ok(liveQueueOwners.has(owner));
+},{ifAvailable:true});
+assert.deepEqual(requested,{name:'synthetic-queue',mode:'exclusive',ifAvailable:true});
+assert.equal(liveQueueOwners.has(owner),false);
+await assert.rejects(withLock(context=>{owner=context.queueOwner;throw Error('original action failed');}),/original action failed/);
+assert.equal(liveQueueOwners.has(owner),false);
+granted=false;
+assert.equal(await withLock(()=>assert.fail('an ungranted lock ran an action'),{ifAvailable:true}),false);
+fixture.navigator.locks=null;
+await assert.rejects(withLock(()=>assert.fail('a missing lock ran an action')),error=>error.reason==='browser_shared_lock_unavailable');
 assert.match(queueLockSource, /throw Object\.assign\(queueSecurityUnavailable\(\), \{ reason: 'browser_shared_lock_unavailable' \}\)/);
 assert.doesNotMatch(queueLockSource, /\b(?:localStorage|sessionStorage)\s*\.|\b(?:setItem|removeItem|setTimeout|setInterval)\s*\(/);
 assert.match(sharedSync, /Number\(item\.lease_until \|\| 0\) > now\(\)/);
