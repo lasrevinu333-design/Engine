@@ -13,6 +13,19 @@ function node(id){
 }
 const sandbox={console,URL,crypto:{randomUUID:()=> '90000000-0000-4000-8000-000000000001'},
  document:{getElementById:node,referrer:''},window:{location:{href:'https://synthetic.invalid/events-admin.html'}}};
+const workerCode=readFileSync(new URL('../events-import-worker.js',import.meta.url),'utf8');
+const sheetJs=readFileSync(new URL('../vendor/xlsx-0.20.3.full.min.js',import.meta.url),'utf8');
+class LocalSpreadsheetWorker {
+ constructor(path){
+  assert.equal(path,'./events-import-worker.js');
+  const scope={Blob,DecompressionStream,self:{postMessage:data=>{if(!this.closed)this.onmessage({data});}}};
+  scope.importScripts=()=>vm.runInContext(sheetJs,scope);
+  vm.createContext(scope);vm.runInContext(workerCode,scope);this.scope=scope;
+ }
+ postMessage(file){this.scope.self.onmessage({data:file}).catch(error=>this.onerror(error));}
+ terminate(){this.closed=true;}
+}
+Object.assign(sandbox,{setTimeout,clearTimeout,Worker:LocalSpreadsheetWorker});
 vm.createContext(sandbox);
 for(const script of scripts)vm.runInContext(script.replace(/^\s*init\(\)\.catch\([^\n]+$/m,''),sandbox);
 const run=code=>vm.runInContext(code,sandbox),json=code=>JSON.parse(run(`JSON.stringify(${code})`));
@@ -128,8 +141,14 @@ for(const action of ['reset','edit-other','manual-edit','clear-intake','paste-in
  assert.doesNotMatch(row,/COLUMN_NOT_VISIBLE|UNRELATED_VISIBLE|ROW_NOT_VISIBLE|SHEET_NOT_VISIBLE/);checks++;
  run('loadPayloadIntoForm(state.parsedImportRows[0])');
  eq(json('buildPayloadFromForm().source_text'),row,'only admitted exact row text can be retained on save');
+ const hidden=xlsx.utils.aoa_to_sheet([['Reference'],...Array.from({length:1024},(_,i)=>[i+' local reference '+'x'.repeat(5000)])]);
+ const large=xlsx.utils.book_new();xlsx.utils.book_append_sheet(large,visible,'Visible');xlsx.utils.book_append_sheet(large,hidden,'Hidden reference');xlsx.utils.book_set_sheet_visibility(large,'Hidden reference',1);
+ const packed=xlsx.write(large,{type:'array',bookType:'xlsx',compression:true,cellStyles:true});
+ node('import-file').files=[{name:'large-hidden-reference.xlsx',size:packed.byteLength,arrayBuffer:async()=>packed}];node('import-file').events.change();
+ const beforeLarge=json('sent');await assert.rejects(run('parseUploadedFile()'),/expansion limit/);checks++;
+ eq(json('sent'),beforeLarge,'oversized hidden sheets cause no parser request');
  sandbox.csv='Event Name,Payroll,Notes\n"Event, A",UNRELATED_CSV,"Quote ""example"""\n';
- const [csv]=json('parseCsvRows(csv)');
+ const [csv]=await run("readImportRows({name:'example.csv',size:csv.length,text:async()=>csv})");
  assert.match(csv.text,/Event, A/);checks++;
  assert.match(csv.text,/Quote "example"/);checks++;
  assert.doesNotMatch(csv.text,/Payroll|UNRELATED_CSV/);checks++;

@@ -177,7 +177,6 @@
   </div>
 
   <script src="./memphis-auth.js?v=release-2026.07.19.custodial-v3.12"></script>
-  <script defer src="./vendor/xlsx-0.20.3.full.min.js"></script>
   <script>
     const CONFIG = {
       EVENTS_ADMIN_URL: 'https://memphis-zoo-mcp.onrender.com/admin-api/manual-events',
@@ -195,6 +194,7 @@
       events: [],
       parsedImportRows: [],
       preparedImport: null,
+      cancelImport: null,
       selectedImportRowId: null,
       editingEventId: null,
       currentOperationId: null,
@@ -454,6 +454,7 @@
 
     function invalidateIntake() {
       state.intakeRevision += 1;
+      state.cancelImport?.();
       state.preparedImport = null;
       els.parseFileBtn.textContent = 'Import Spreadsheet';
     }
@@ -462,6 +463,7 @@
       if (state.retired || state.saving || state.writeUnconfirmed) return;
       const source = String(text || '').trim();
       if (!source) { setStatus('Paste event text first.', true); return; }
+      state.cancelImport?.();
       const revision = ++state.intakeRevision;
       const isCurrent = () => state.intakeRevision === revision && !state.saving;
       await withButton(button, 'Parsing…', async () => {
@@ -481,6 +483,7 @@
       if (state.retired || state.saving || state.writeUnconfirmed) return;
       const file = els.importFile.files && els.importFile.files[0];
       if (!file) { setStatus('Choose a spreadsheet or CSV file first.', true); return; }
+      state.cancelImport?.();
       const revision = ++state.intakeRevision;
       const isCurrent = () => state.intakeRevision === revision && !state.saving;
       await withButton(els.parseFileBtn, 'Importing…', async () => {
@@ -527,94 +530,22 @@
       if (isCurrent()) els.parseFileBtn.textContent = state.preparedImport ? 'Parse included fields' : 'Import Spreadsheet';
     }
 
-    async function readImportRows(file) {
+    function readImportRows(file) {
       if(file.size>10*1024*1024)throw new Error('Choose a spreadsheet smaller than 10 MiB.');
-      if (file.name.toLowerCase().endsWith('.csv')) return parseCsvRows(await file.text());
-      if (!window.XLSX) throw new Error('Spreadsheet parser is still loading. Try again in a moment.');
-      const workbook = window.XLSX.read(await file.arrayBuffer(), { type: 'array', cellNF:true, cellStyles:true });
-      const date1904 = Boolean(workbook.Workbook?.WBProps?.date1904);
-      const rows = [];let scannedCells=0;
-      const sheetMetadata = new Map((workbook.Workbook?.Sheets || []).map(entry => [entry.name, entry]));
-      for (const sheetName of workbook.SheetNames) {
-        if (Number(sheetMetadata.get(sheetName)?.Hidden || 0) !== 0) continue;
-        const sheet = workbook.Sheets[sheetName];
-        if(!sheet['!ref'])continue;
-        const range=window.XLSX.utils.decode_range(sheet['!ref']);
-        const cells=(range.e.r-range.s.r+1)*(range.e.c-range.s.c+1);
-        if(!Number.isSafeInteger(cells)||cells<1||cells>40000-scannedCells)throw new Error('Spreadsheet used range is too large. Remove unused rows and columns or import smaller sections.');
-        scannedCells+=cells;
-        const cellAt=(r,c)=>sheet[window.XLSX.utils.encode_cell({r,c})];
-        if (sheet['!rows']?.[range.s.r]?.hidden) continue;
-        const columns=[];
-        for(let c=range.s.c;c<=range.e.c;c++){
-          if(sheet['!cols']?.[c]?.hidden)continue;
-          const header=eventImportField(cellAt(range.s.r,c)?.v);
-          if(header)columns.push({column:c,header});
-        }
-        if(new Set(columns.map(({header})=>header.toLowerCase())).size!==columns.length)throw new Error(`Duplicate event fields in ${sheetName}.`);
-        if(!columns.length)continue;
-        for(let r=range.s.r+1;r<=range.e.r;r++){
-          if(sheet['!rows']?.[r]?.hidden)continue;
-          const row={};
-          for(const {column,header} of columns){
-            const cell=cellAt(r,column);let value=cell?.v??'';
-            if(cell?.t==='n'&&window.XLSX.SSF.is_date(cell.z||'')){
-              const parts=window.XLSX.SSF.parse_date_code(value,{date1904});
-              if(!parts || parts.y<1 || (parts.y===1900&&parts.m===2&&parts.d===29))throw new Error(`Invalid Excel date at ${sheetName} row ${r+1}.`);
-              const pad=n=>String(n).padStart(2,'0');
-              if(/time/i.test(header))value=`${pad(parts.H)}:${pad(parts.M)}:${pad(parts.S)}`;
-              else if(/date/i.test(header))value=`${parts.y}-${pad(parts.m)}-${pad(parts.d)}`;
-              else value=window.XLSX.utils.format_cell(cell);
-            }else if(cell?.t==='e')throw new Error(`Spreadsheet error at ${sheetName} row ${r+1}.`);
-            row[header]=value;
-          }
-          const source=spreadsheetRowText(row);
-          if(source.text){if(rows.length>=200)throw new Error('Import at most 200 event rows at a time.');rows.push({...source,source_row:r+1,sheet_name:sheetName});}
-        }
-      }
-      return rows;
-    }
-    function parseCsvRows(text) {
-      const records=[];let cells=[],value='',quoted=false,closed=false,line=1,startLine=1;
-      const input=String(text??'').replace(/^\uFEFF/,'');
-      const finishCell=()=>{cells.push(value);value='';closed=false;};
-      const finishRecord=()=>{finishCell();if(cells.some(v=>v.trim()))records.push({cells,line:startLine});cells=[];startLine=line+1;};
-      for(let i=0;i<input.length;i++){
-        const ch=input[i];
-        if(quoted){
-          if(ch==='"'){if(input[i+1]==='"'){value+='"';i++;}else{quoted=false;closed=true;}}
-          else{value+=ch;if(ch==='\n')line++;}
-          continue;
-        }
-        if(ch==='"'){if(value||closed)throw new Error(`Invalid CSV quote at line ${line}.`);quoted=true;continue;}
-        if(ch===','){finishCell();continue;}
-        if(ch==='\r'||ch==='\n'){if(ch==='\r'&&input[i+1]==='\n')i++;finishRecord();line++;continue;}
-        if(closed)throw new Error(`Unexpected text after CSV quote at line ${line}.`);
-        value+=ch;
-      }
-      if(quoted)throw new Error('CSV contains an unclosed quoted field.');
-      if(value||closed||cells.length)finishRecord();
-      if(!records.length)return[];
-      const headers=records.shift().cells.map(eventImportField);
-      const named=headers.filter(Boolean);
-      if(new Set(named.map(header=>header.toLowerCase())).size!==named.length)throw new Error('CSV contains duplicate event fields.');
-      return records.map(({cells,line})=>{
-        if(cells.length!==headers.length)throw new Error(`CSV column count differs at line ${line}.`);
-        const row=Object.fromEntries(headers.flatMap((header,i)=>header?[[header,cells[i]]]:[]));
-        return {...spreadsheetRowText(row),source_row:line,sheet_name:'CSV'};
-      }).filter(row=>row.text);
-    }
-    function eventImportField(value) {
-      const label=String(value??'').trim().replace(/\s+/g,' ');
-      const fields=/^(?:event name|event|title|event title|name|event area|location group|area|location|venue|event date|start date|date|event end date|end date|start time|time|begin time|end time|ends|guest count|projected attendance|expected attendance|estimated attendance|attendance count|attendees|attendance|projected|guests|people|count|notes|details|comments|comment|needs)$/i;
-      return fields.test(label)?label:null;
-    }
-
-    function spreadsheetRowText(row = {}) {
-      const fields=Object.entries(row)
-        .map(([key,value]) => [eventImportField(key),String(value??'').trim()])
-        .filter(([key,value]) => key&&value);
-      return {fields:fields.map(([key])=>key),text:fields.map(([key,value])=>`${key}: ${value}`).join(' | ')};
+      return new Promise((resolve,reject)=>{
+        const worker=new Worker('./events-import-worker.js');
+        const finish=(error,rows)=>{
+          clearTimeout(timer);worker.terminate();
+          if(state.cancelImport===cancel)state.cancelImport=null;
+          if(error)reject(error);else resolve(rows);
+        };
+        const cancel=()=>finish(new Error('Import canceled.'));
+        const timer=setTimeout(()=>finish(new Error('Import exceeded the processing time limit. Use a smaller file.')),15000);
+        state.cancelImport=cancel;
+        worker.onmessage=({data})=>finish(data.error?new Error(data.error):null,data.rows);
+        worker.onerror=()=>finish(new Error('The local spreadsheet reader could not open this file.'));
+        try{worker.postMessage(file);}catch(error){finish(error);}
+      });
     }
 
     function renderImportSummary(rows) {

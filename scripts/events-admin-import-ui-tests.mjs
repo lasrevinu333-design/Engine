@@ -39,7 +39,8 @@ contains('coverage separation hint', 'Coverage locations are cleaning/service ta
 contains('normalized preview label', 'Normalized Preview Before Save');
 contains('deterministic backend parser route', "api('/parse'");
 notContains('no AI dependency', '/parse-ai');
-contains('offline spreadsheet dependency', './vendor/xlsx-0.20.3.full.min.js');
+contains('local spreadsheet worker', "new Worker('./events-import-worker.js')");
+assert.match(readFileSync(new URL('../events-import-worker.js',import.meta.url),'utf8'),/importScripts\('\.\/vendor\/xlsx-0\.20\.3\.full\.min\.js'\)/);
 contains('current theme', 'data-trail-theme="terracotta"');
 contains('event venues endpoint', '/event-venues');
 contains('coverage endpoint', '/coverage-locations');
