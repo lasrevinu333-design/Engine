@@ -81,7 +81,7 @@ test('published employee day report binds displayed, printed and downloaded assi
   const file = () => vm.runInContext("exportEmployeeDocx('employee')",context);
   const reply = (request, date, name) => request.resolve({
     ok:true, json:async () => ({
-      ok:true, data:{service_date:date, groups:[
+      ok:true, data:{service_date:date, roster:[], groups:[
         {group_name:name, segments:[{status:'assigned',employee_id:'employee',assigned_employee_name:'Synthetic Worker',coverage_start:'08:00',coverage_end:'09:00'}]},
         {group_name:'OPEN_'+name, segments:[{status:'OPEN',coverage_start:'08:00',coverage_end:'09:00'}]},
       ]},
@@ -147,9 +147,36 @@ test('published employee day report binds displayed, printed and downloaded assi
   assert.doesNotMatch(node('employee-list').innerHTML,/WRONG_DAY|MONDAY_ROUTE/);
   assert.match(node('status').textContent,/unavailable/);
 
+  for (const body of [
+    {}, {roster:[]}, {groups:[]}, {roster:null,groups:[]}, {roster:[],groups:[{group_name:'Partial'}]},
+    {roster:[],groups:[{group_name:'Partial',segments:[null]}]}, {roster:[null],groups:[]},
+    {roster:[],groups:[{group_name:'Partial',segments:[{}]}]},
+  ]) {
+    const partial = start();
+    await tick();
+    requests.at(-1).resolve({ok:true,json:async()=>({ok:true,data:{service_date:'2026-12-01',...body}})});
+    await partial;
+    assert.match(node('status').textContent,/unavailable/);
+    assert.equal(node('print-btn').disabled,true);
+    assert.equal(node('stat-assignments').textContent,'—');
+    assert.equal(node('stat-open').textContent,'—');
+    assert.equal(node('employee-list').innerHTML,'');
+    node('print-btn').events.click();
+    assert.equal(printed,1);
+    await file(); assert.equal(downloads.length,2);
+  }
+  const empty = start();
+  await tick();
+  requests.at(-1).resolve({ok:true,json:async()=>({ok:true,data:{service_date:'2026-12-01',roster:[],groups:[]}})});
+  await empty;
+  assert.match(node('status').textContent,/Loaded/);
+  assert.equal(node('stat-open').textContent,'0');
+  assert.equal(node('stat-assignments').textContent,'0');
+  assert.equal(node('print-btn').disabled,false);
+
   const tuesday = start();
   await tick();
-  reply(requests[3],'2026-12-01','TUESDAY_ROUTE');
+  reply(requests.at(-1),'2026-12-01','TUESDAY_ROUTE');
   await tuesday;
   assert.match(node('employee-list').innerHTML,/TUESDAY_ROUTE/);
   packing = deferred();

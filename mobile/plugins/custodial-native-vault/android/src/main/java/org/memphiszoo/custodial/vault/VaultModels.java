@@ -223,11 +223,11 @@ final class LegacyMaterial implements AutoCloseable {
         if (credential == null || credential.length < 1 || credential.length > 4096) {
             throw new VaultFailure("custodial_native_legacy_vault_invalid");
         }
-        this.credential = credential.clone();
         this.binding = binding;
         this.legacySeal = legacySeal == null || legacySeal.trim().isEmpty()
             ? ""
             : VaultValidation.bindingSeal(legacySeal);
+        this.credential = credential.clone();
     }
 
     @Override

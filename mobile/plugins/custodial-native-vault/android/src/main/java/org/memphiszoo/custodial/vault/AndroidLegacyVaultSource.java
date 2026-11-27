@@ -221,7 +221,11 @@ final class AndroidLegacyVaultSource implements LegacyVaultSource {
             || prefs.getBoolean(V1_REMOVAL_COMPLETE, false)
         ) throw new VaultFailure("custodial_native_legacy_journal_requires_recovery");
 
-        char[] credential = decrypt(V1_ALIAS, ciphertext, iv, true);
+        return consumeFirstPartyCredential(decrypt(V1_ALIAS, ciphertext, iv, true));
+    }
+
+    LegacyMaterial consumeFirstPartyCredential(char[] credential) throws VaultFailure {
+        SharedPreferences prefs = v1Preferences;
         try {
             InstallationBinding binding = null;
             if (prefs.getBoolean(V1_ACTIVE, false)) {
@@ -233,11 +237,11 @@ final class AndroidLegacyVaultSource implements LegacyVaultSource {
             }
             return new LegacyMaterial(credential, binding, prefs.getString(V1_LEGACY_SEAL, ""));
         } catch (VaultFailure error) {
-            VaultValidation.wipe(credential);
             throw error;
         } catch (Exception error) {
-            VaultValidation.wipe(credential);
             throw new VaultFailure("custodial_native_legacy_vault_invalid", error);
+        } finally {
+            VaultValidation.wipe(credential);
         }
     }
 

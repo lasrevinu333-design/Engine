@@ -24,6 +24,27 @@ public final class LegacyReadBoundCleanupTest {
             }throw new AssertionError("one-use read witness");
         }System.out.println("PASS_SOURCE_HOST_LEGACY_WORK_ONE_USE");
     }
+    @Test public void firstPartyMigrationWipesDecryptedInputAndKeepsOnlyItsOwnedCopy() throws Exception {
+        Fixture fixture = new Fixture();
+        char[] input = "synthetic device secret".toCharArray();
+        char[] owned;
+        try (LegacyMaterial material = fixture.adapter.consumeFirstPartyCredential(input)) {
+            assertArrayEquals(new char[input.length], input);
+            owned = material.credential;
+            assertNotSame(input, owned);
+            assertArrayEquals("synthetic device secret".toCharArray(), owned);
+        }
+        assertArrayEquals(new char[owned.length], owned);
+    }
+
+    @Test public void refusedFirstPartyMigrationAlsoWipesDecryptedInput() {
+        Fixture fixture = new Fixture();
+        fixture.v1.put("legacy_seal", "invalid seal");
+        char[] input = "synthetic device secret".toCharArray();
+        assertThrows(VaultFailure.class, () -> fixture.adapter.consumeFirstPartyCredential(input));
+        assertArrayEquals(new char[input.length], input);
+    }
+
     static final String SECURE="capacitor-storage_memphis_zoo_custodial_device_credential";
     static final class Fixture {
         final Map<String,Object> v1=new HashMap<>(),secure=new HashMap<>();

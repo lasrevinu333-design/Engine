@@ -101,13 +101,15 @@ public final class LegacyCleanupAdapterSourceTest {
             var first=new HashMap<>(f.v1);var secure=new HashMap<>(f.secure);int[] forced={0};
             var field=NativePrivateMutationEpochStore.class.getDeclaredField("io");field.setAccessible(true);Object normal=field.get(original.journal);
             field.set(original.journal,Proxy.newProxyInstance(field.getType().getClassLoader(),new Class<?>[]{field.getType()},(proxy,method,args)->{
-                if(method.getName().equals("forceFile")){forced[0]++;throw new java.io.IOException("synthetic counter force unknown");}
+                if(method.getName().equals("forceFile")){
+                    forced[0]++;throw new java.io.IOException("synthetic external writer force unknown");
+                }
                 method.setAccessible(true);try{return method.invoke(normal,args);}catch(java.lang.reflect.InvocationTargetException failure){throw failure.getCause();}
             }));
             assertThrows(VaultFailure.class,()->f.adapter.cleanupAfterRead(null));assertEquals(1,forced[0]);
             assertEquals(0,f.firstEdits);assertEquals(0,f.secureEdits);assertEquals(first,f.v1);assertEquals(secure,f.secure);f.noKeyAccess();
-            var pending=original.dir.resolve(NativePrivateMutationEpochStore.PENDING);assertTrue(java.nio.file.Files.exists(pending));byte[] retained=java.nio.file.Files.readAllBytes(pending);
-            assertThrows(VaultFailure.class,original.journal::readCurrent);assertArrayEquals(retained,java.nio.file.Files.readAllBytes(pending));
+            var marker=original.dir.resolve(NativePrivateMutationEpochStore.EXTERNAL_UNKNOWN);assertTrue(java.nio.file.Files.exists(marker));byte[] retained=java.nio.file.Files.readAllBytes(marker);
+            assertThrows(VaultFailure.class,original.journal::readCurrent);assertArrayEquals(retained,java.nio.file.Files.readAllBytes(marker));
         }
     }
     @Test public void originalUnknownV1StopsOwningAdapterBeforeAnyEditor()throws Exception{

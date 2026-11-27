@@ -48,9 +48,9 @@
     <h1 id="print-heading" aria-hidden="true"></h1>
 
     <section class="summary">
-      <div class="stat"><div class="statLabel">Employees</div><div class="statValue" id="stat-employees">0</div></div>
-      <div class="stat"><div class="statLabel">Assignments</div><div class="statValue" id="stat-assignments">0</div></div>
-      <div class="stat"><div class="statLabel">Open Segments</div><div class="statValue" id="stat-open">0</div></div>
+      <div class="stat"><div class="statLabel">Employees</div><div class="statValue" id="stat-employees">—</div></div>
+      <div class="stat"><div class="statLabel">Assignments</div><div class="statValue" id="stat-assignments">—</div></div>
+      <div class="stat"><div class="statLabel">Open Segments</div><div class="statValue" id="stat-open">—</div></div>
       <div class="stat"><div class="statLabel">Service Date</div><div class="statValue" id="stat-start">—</div></div>
       <div class="stat"><div class="statLabel">Display</div><div class="statValue" id="stat-end">Areas</div></div>
     </section>
@@ -99,9 +99,9 @@ function withdrawReport(){
  generation++;active?.abort();active=null;currentData=null;
  els.printBtn.disabled=true;
  printHeading.textContent='';
- updateStats([],[]);
+ for(const stat of [els.statEmployees,els.statAssignments,els.statOpen,els.statStart,els.statEnd])stat.textContent='—';
+ els.employeeList.innerHTML='';
  renderOpen([],els.filter.value);
- renderEmployees([]);
 }
 function sameReportOwner(owner){
  return Boolean(owner?.token&&auth.readSession()?.token===owner.token
@@ -113,6 +113,13 @@ function requireCurrentReport(){
   withdrawReport();setStatus('Schedule access or service date changed. Load the day again.',true);
  }
  return currentData;
+}
+function completeDayReport(data,date){
+ if(data?.service_date!==date||!Array.isArray(data.roster)||!Array.isArray(data.groups))return false;
+ if(!data.roster.every(row=>row&&typeof row.employee_id==='string'&&row.employee_id.trim()))return false;
+ return data.groups.every(group=>group&&(group.group_name||group.group_code)
+  &&(group.included_locations==null||Array.isArray(group.included_locations))
+  &&Array.isArray(group.segments)&&group.segments.every(segment=>segment&&(segment.status||segment.owner_type)));
 }
 async function loadDay(){
  withdrawReport();
@@ -131,12 +138,12 @@ async function loadDay(){
     {cache:'no-store',credentials:'include',redirect:'error',signal:controller.signal,headers});
   const payload=await response.json().catch(()=>null);
   if(!isCurrent())return;
-  if(!response.ok||payload?.ok!==true||payload.data?.service_date!==date)throw new Error('Schedule source unavailable for the selected date.');
+  if(!response.ok||payload?.ok!==true||!completeDayReport(payload.data,date))throw new Error('Schedule source unavailable for the selected date.');
   currentData=Object.freeze({date,owner,data:payload.data});
   els.printBtn.disabled=false;
   render();setStatus(`Loaded employee schedule for ${date}.`);
  }catch{
-  if(isCurrent())setStatus('Schedule source unavailable for the selected date.',true);
+  if(isCurrent()){withdrawReport();setStatus('Schedule source unavailable for the selected date.',true);}
  }finally{
   if(epoch===generation){
    active=null;
