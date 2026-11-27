@@ -25,14 +25,19 @@ function normalizedSession(row, expectedDevice) {
     locationCode: location,
     employeeId: clean(row.offline_authority_employee_id || row.employee_id).toLowerCase() || null,
     assignmentEpoch: Number.isSafeInteger(row.offline_authority_assignment_epoch) ? row.offline_authority_assignment_epoch : null,
+    snapshotId: clean(row.offline_authority_snapshot_id),
+    contextId: clean(row.context_id || row.offline_actor_context_id || row.offline_actor_context?.context_id),
+    occurrenceId: clean(row.offline_occurrence_id || row.occurrence_id || row.offline_actor_context?.occurrence_id),
     startedAt: clean(row.started_at) || null,
   });
 }
 
-async function fixIdentity(session, observedAt, measurement = []) {
+async function fixIdentity(session, observedAt, measurement = [], legacy = false) {
+  const authority = [session.snapshotId, session.contextId, session.occurrenceId];
   const name = new TextEncoder().encode(JSON.stringify([
     session.clientSessionId, session.deviceId, session.locationCode,
     session.employeeId, session.assignmentEpoch, observedAt, ...measurement,
+    ...(!legacy && authority.some(Boolean) ? authority : []),
   ]));
   const source = new Uint8Array(FIX_NAMESPACE.length + name.length);
   source.set(FIX_NAMESPACE);
@@ -78,16 +83,21 @@ export async function activeQueueCheckpoint(storage, action) {
   const session = resolveActiveGpsSession(storage, p.p_device_identifier).session;
   if (!session || !Number.isFinite(timestamp) || session.clientSessionId !== p.p_session_uuid
       || session.locationCode !== p.p_location_code || binding.client_session_id !== session.clientSessionId
-      || binding.assignment_epoch !== session.assignmentEpoch
+      || clean(binding.snapshot_id) !== session.snapshotId || clean(binding.context_id) !== session.contextId
+      || clean(binding.occurrence_id) !== session.occurrenceId || binding.assignment_epoch !== session.assignmentEpoch
       || ((binding.employee_id || !action.gps_capture_scope) && (binding.employee_id || null) !== session.employeeId)) return null;
   const scopeId = await fixIdentity(session, null);
-  if (action.gps_capture_scope && action.gps_capture_scope !== scopeId) return null;
+  // Older queued rows used the original scope hash. Their saved replay binding
+  // above still has to match the active owner before retirement.
+  if (action.gps_capture_scope && action.gps_capture_scope !== scopeId
+      && action.gps_capture_scope !== await fixIdentity(session, null, [], true)) return null;
   const current = () => JSON.stringify(resolveActiveGpsSession(storage, session.deviceId).session) === JSON.stringify(session);
   return {
     deliveredRow() {
       if (!current()) return null;
       const saved = readCheckpoint(storage);
-      return saved?.scopeId === scopeId && saved.timestamp === timestamp && Number.isSafeInteger(saved.queueId)
+      return saved?.scopeId === scopeId && Number.isSafeInteger(saved.timestamp) && saved.timestamp >= timestamp
+        && saved.timestamp <= Date.now() + FUTURE_TOLERANCE_MS && Number.isSafeInteger(saved.queueId)
         ? saved.queueId : null;
     },
     acknowledge(queueId) {

@@ -742,7 +742,8 @@
         }));
         if(ids.includes(selected))select.value=selected;
       }
-      archiveControls(active,active?ids.length>1:ids.length>0);
+      const otherPending = ids.some(id=>id!==reviewedArchive?.preview_id);
+      archiveControls(active,active?otherPending:ids.length>0);
       return ids.length;
     }catch{archiveControls(false,false);setStatus('Saved archive status unavailable.','error');return 0;}
   }
@@ -756,8 +757,12 @@
     if(owner && archivePanel() && event?.type==='storage'
       && (event.key===null || event.key?.startsWith(archiveStoragePrefix(owner))) && !archiveBusy){
       if(reviewedArchive){
-        if(!reviewedArchive.recovered)return;
-        try{if(holdsArchiveReference(owner,reviewedArchive))return;}catch{/* Withdraw an unverifiable preview. */}
+        try {
+          if(!reviewedArchive.recovered || holdsArchiveReference(owner,reviewedArchive)){
+            showArchiveRecoveryControl(owner,true);
+            return;
+          }
+        }catch{/* Withdraw an unverifiable preview. */}
         archiveGeneration++;reviewedArchive=null;
         document.getElementById('test-archive-content').textContent='';
       }

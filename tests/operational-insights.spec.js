@@ -349,10 +349,19 @@ test('held request reviewed in one tab after a matching terminal check in anothe
   await check(one).click();
   const confirm=one.getByRole('button',{name:'Archive these test records'});await expect(confirm).toBeVisible();
   await one.evaluate(()=>{window.__archivedReleaseSeen=false;window.addEventListener('storage',e=>{if(e.key?.startsWith('custodial.insights.original-archive.v2.')&&e.newValue===null)window.__archivedReleaseSeen=true;});});
+  const otherId='b5555555-5555-4555-8555-555555555555';
+  await two.evaluate(({ref,otherId})=>{
+   const originalKey=Object.keys(localStorage).find(key=>key.endsWith(ref.preview_id));
+   localStorage.setItem(originalKey.replace(ref.preview_id,otherId),JSON.stringify({preview_id:otherId,preview_digest:'b'.repeat(64)}));
+  },{ref,otherId});
+  const selector=one.locator('#test-archive-request');
+  await expect(selector).toBeVisible();
+  await expect(selector.locator('option')).toHaveText([ref.preview_id,otherId]);
+  await expect(confirm).toBeVisible();
   terminal=true;await check(two).click();await expect(two.locator('#test-archive-status')).toContainText('archived from Insights');
   await expect.poll(()=>one.evaluate(()=>window.__archivedReleaseSeen)).toBe(true);
   const saved=await one.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('custodial.insights.original-archive.v2.')).length);
-  expect(saved).toBe(0);await expect(confirm).toBeHidden();
+  expect(saved).toBe(1);await expect(selector.locator('option')).toHaveText([otherId]);await expect(confirm).toBeHidden();
   await one.locator('#confirm-test-archive').dispatchEvent('click');
   expect(calls.map(v=>v.action)).toEqual(['status','status']);
  }finally{await ctx.close();}
