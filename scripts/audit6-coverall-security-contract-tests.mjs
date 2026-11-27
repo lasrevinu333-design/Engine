@@ -2,6 +2,7 @@
 // replaced by the locked weekly schedule and external print controller.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {createHash} from 'node:crypto';
 const read=name=>fs.readFileSync(name,'utf8');
 const page=read('coverall-print.html'),controller=read('coverall-print.js');
 const oldEntry=read('schedule-simple.html');
@@ -28,6 +29,9 @@ assert.match(oldEntry,/This older entry no longer generates or changes schedules
 assert.doesNotMatch(oldEntry,/data-coverall-link-action|assignment_url_en|\/coverall\/assignment\?service_date=/);
 assert.equal(source.canonical_source_count,304);
 assert.equal(source.retained_source304_successor.expected_fingerprint_authority,null);
-assert.equal(manifest.schema_fingerprint,source.schema_fingerprint);
+assert.equal(source.schema_fingerprint,'ff233923ac21cd46b70985a9eaeb20dbb2a4c0bdc6f69f527159d437ed893440');
+const binding=fs.readFileSync('scripts/fixtures/current311-schema-source-binding.json');
+assert.equal(createHash('sha256').update(binding).digest('hex'),'2f54a4007531a483fddfdf97127dc63c76d7eb29ef2ad325c20c5c50e8369427');
+assert.equal(manifest.schema_fingerprint,JSON.parse(binding).schema_fingerprint);
 assert.equal(manifest.api_contract_versions.coverall_assignments,'coverall-assignments.v2.secure-links');
 console.log(JSON.stringify({ok:true,coverallCurrentShippingSecurityContract:'PASS',scope:'Source wiring only; full link/read/revoke/tombstone SQL and browser workflows require their owning qualification'}));
