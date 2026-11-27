@@ -48,7 +48,7 @@ function insightsFixture(){
   const d=documentFixture(),tickets=[7,30].map(n=>{const e=new Element();e.dataset.window=String(n);return e;}),tabs=['performance','cleanings','tickets','inspections'].map(name=>{const e=new Element();e.dataset.tab=name;return e;});
   d.querySelectorAll=selector=>selector==='[data-window]'?tickets:selector==='[data-tab]'?tabs:[];
   let session={role:'ops_manager',manager_id:'SYNTHETIC_MANAGER',credential_id:'SYNTHETIC_ENROLLMENT',device_id:'SYNTHETIC_DEVICE',token:'SYNTHETIC',expires_at:'2099-01-01T00:00:00Z'};
-  const requests=[],w={location:{hash:'#panel-cleanings'},addEventListener(){},MemphisAuth:{readSession:()=>session},MemphisMobile:{readSession:()=>session,authHeaders:async()=>({Authorization:'Bearer '+session.token,'X-Device-Id':session.device_id}),requestEnvelope:path=>{const job=deferred();requests.push({path,...job});return job.promise;}}};
+  const requests=[],w={location:{hash:'#panel-cleanings'},addEventListener(){},MemphisAuth:{readSession:()=>session,isOpsManager:s=>s===session&&s.role==='ops_manager'},MemphisMobile:{edition:'manager',readSession:()=>session,authHeaders:async()=>({Authorization:'Bearer '+session.token,'X-Device-Id':session.device_id}),requestEnvelope:path=>{const job=deferred();requests.push({path,...job});return job.promise;}}};
   vm.runInNewContext((process.env.SEALED_MANAGER_BASELINE==='1'?readFileSync(process.env.SEALED_MANAGER_BASELINE_FILE,'utf8'):readFileSync(new URL('../operational-insights.js',import.meta.url),'utf8')),{window:w,document:d,URL,Date,console});
   return{d,tickets,tabs,requests,change:()=>{session={...session,credential_id:'OTHER'};}};
 }
