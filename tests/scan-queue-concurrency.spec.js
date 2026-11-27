@@ -325,6 +325,56 @@ async function openHarness(context, { backendVersion, backendSchema } = {}) {
   return page;
 }
 
+test('acknowledged first observation then reopened cached refinement during interrupted checkpoint',async({browser,baseURL})=>{
+ const manifest=JSON.parse(readFileSync(path.join(__dirname,'../frontend-release-manifest.json'),'utf8'));
+ const context=await browser.newContext({serviceWorkers:'block'});
+ const api=[];
+ try {
+  await context.route('**/*', async route=>{
+   const url = new URL(route.request().url());
+   if(url.origin===baseURL) return route.continue();
+   if(url.host==='memphis-zoo-mcp.onrender.com' && url.pathname==='/version') return route.fulfill({status:200,json:{
+     version:manifest.release_id,contracts:{scan:'scan.v4.snapshot-bound-authority'},release_manifest:{schema:{fingerprint:manifest.schema_fingerprint}}}});
+   if(url.host==='memphis-zoo-mcp.onrender.com' && url.pathname==='/scan-api/rpc'){
+    const req=route.request().postDataJSON();if(req.fn==="tool_evaluate_location_proximity_v2")api.push({fn:req.fn,id:req.args.p_client_event_id,at:req.args.p_observed_at,accuracy:req.args.p_accuracy_m});
+    return route.fulfill({status:200,json:{ok:true,data:{result:'near',authoritative:true}}});
+   }
+   await route.abort();
+  });
+  const open=async()=>{
+   const p=await context.newPage();await p.goto(baseURL+'/tests/scan-sync-harness.html?device=AUDIT_GPS');
+   await p.evaluate(()=>window.MemphisScanSync.ready);return p;
+  };
+  const first=await open();
+  const observed=Date.now()-1000;
+  const id='00000000-0000-4000-8000-000000001111';
+  await first.evaluate(({id,observed})=>{
+   localStorage.setItem('session:'+id,JSON.stringify({session_uuid:id,client_session_id:id,device_id:'AUDIT_GPS',
+    location_code:'FIXTURE1',status:'server-active',started_at:new Date(observed-60000).toISOString(),offline_authority_assignment_epoch:7}));
+  },{id,observed});
+  const capture=(p,accuracy,interrupt)=>p.evaluate(async({accuracy,observed,interrupt})=>{
+   const {createActiveGpsLifecycle}=await import('/mobile/src/custodial/active-gps-lifecycle.js');
+   const life=createActiveGpsLifecycle({storage:localStorage,deviceId:()=>'AUDIT_GPS',enqueue:action=>window.MemphisScanSync.enqueue(action),
+     geolocation:{getCurrentPosition:resolve=>resolve({timestamp:observed,coords:{latitude:35.1,longitude:-90.1,accuracy}})},
+     writeCheckpoint:op=>{if(interrupt)throw Error('synthetic checkpoint interruption');return op();}});
+   try{return (await life.capture()).state;}finally{life.dispose();}
+  },{accuracy,observed,interrupt});
+  const syncToEmpty=async p=>{
+   await p.evaluate(()=>window.MemphisScanSync.sync());
+   await expect.poll(()=>p.evaluate(()=>window.MemphisScanSync.listActions()),{timeout:9000}).toEqual([]);
+  };
+  const firstState=await capture(first,8,true);
+  expect(firstState).toBe('queue_unavailable');await syncToEmpty(first);expect(api).toHaveLength(1);
+  await first.close();
+  const second=await open();
+  const secondState=await capture(second,3,false);
+  await syncToEmpty(second);
+  const thirdState=await capture(second,1,false);
+  expect(secondState).toBe('duplicate_capture');expect(api).toHaveLength(1);
+  expect(api.map(v=>v.accuracy)).toEqual([8]);expect(thirdState).toBe('duplicate_capture');
+ }finally{await context.close();}
+});
+
 test('cached active GPS across two document owners preserves the legacy protected queue original', async ({ context }) => {
   const one = await openHarness(context);
   const two = await openHarness(context);

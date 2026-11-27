@@ -322,3 +322,38 @@ for(const terminalState of ['ARCHIVED','STALE','EXPIRED']){
   }finally{finishConfirm();await context.close();}
  });
 }
+
+test('held request reviewed in one tab after a matching terminal check in another tab',async({browser,baseURL})=>{
+ const ctx=await browser.newContext({serviceWorkers:'block'});
+ try{
+  await ctx.route('**/*',route=>new URL(route.request().url()).origin===baseURL?route.continue():route.abort());
+  await installBackend(ctx);
+  const auth=authPayload();auth.session.managerSession.claimed_manager_id=auth.session.claimedAccount.accountId;
+  await ctx.route('**/custodial-leadership-api/session',route=>route.fulfill({status:200,json:auth}));
+  const ref={preview_id:'a5555555-5555-4555-8555-555555555555',preview_digest:'a'.repeat(64)};
+  let terminal=false;const calls=[];
+  await ctx.route('**/admin-api/custodial/insights/archive/*',route=>{
+   const action=new URL(route.request().url()).pathname.split('/').at(-1);const req=route.request(),body=req.postDataJSON();
+   expect(body).toEqual(ref);calls.push({action,original:body.preview_id,held:terminal?'terminal':'preview'});
+   const data=terminal?{...ref,state:'ARCHIVED',archived_count:1}:{...ref,state:'PREVIEW',reason:'Synthetic',expires_at:new Date(Date.now()+60000).toISOString(),records:[{session_id:sessionTammy,session_uuid:'synthetic-case',current_location_name:'Synthetic archive room'}]};
+   return route.fulfill({status:200,json:{ok:true,contract_version:'insights.archive.v1',data}});
+  });
+  const open=async()=>{const p=await ctx.newPage();await p.goto(baseURL+'/operational-insights.html#panel-cleanings');await expect(p.locator('#test-archive-controls')).toBeVisible();return p;};
+  const one=await open();
+  await one.evaluate(ref=>{
+   const s=window.MemphisAuth.readSession();const owner=JSON.stringify([s.role,s.manager_id,s.claimed_manager_id,s.credential_id,s.device_id,s.auth_mode]);
+   localStorage.setItem('custodial.insights.original-archive.v2.'+encodeURIComponent(owner)+'.'+ref.preview_id,JSON.stringify(ref));
+  },ref);
+  await one.reload();const two=await open();
+  const check=p=>p.getByRole('button',{name:'Check archive status'});
+  await check(one).click();
+  const confirm=one.getByRole('button',{name:'Archive these test records'});await expect(confirm).toBeVisible();
+  await one.evaluate(()=>{window.__archivedReleaseSeen=false;window.addEventListener('storage',e=>{if(e.key?.startsWith('custodial.insights.original-archive.v2.')&&e.newValue===null)window.__archivedReleaseSeen=true;});});
+  terminal=true;await check(two).click();await expect(two.locator('#test-archive-status')).toContainText('archived from Insights');
+  await expect.poll(()=>one.evaluate(()=>window.__archivedReleaseSeen)).toBe(true);
+  const saved=await one.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('custodial.insights.original-archive.v2.')).length);
+  expect(saved).toBe(0);await expect(confirm).toBeHidden();
+  await one.locator('#confirm-test-archive').dispatchEvent('click');
+  expect(calls.map(v=>v.action)).toEqual(['status','status']);
+ }finally{await ctx.close();}
+});

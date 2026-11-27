@@ -617,6 +617,10 @@
     // One key per request keeps simultaneously pending tabs recoverable.
     return ids.sort();
   }
+  function holdsArchiveReference(owner,reference) {
+    const held=parseArchiveReference(window.localStorage.getItem(archiveStorageKey(owner,reference.preview_id)),reference.preview_id);
+    return held?.preview_digest===reference.preview_digest;
+  }
   function releaseOriginal(owner,reference) {
     const storage=window.localStorage,key=archiveStorageKey(owner,reference.preview_id);
     const held=parseArchiveReference(storage.getItem(key),reference.preview_id);
@@ -663,7 +667,8 @@
     for(const record of packet.records){const item=document.createElement('li');item.textContent=
       (record.current_employee_name||'Recorded employee')+' · '+(record.current_location_name||'Recorded location')+' · '+dateTime(record.current_started_at)+' — '+dateTime(record.current_ended_at)+' · '+record.session_uuid;list.append(item);}
     content.append(list);const reason=document.createElement('p');reason.textContent='Reason: '+packet.reason;content.append(reason);
-    reviewedArchive={owner,generation,preview_id:packet.preview_id,preview_digest:packet.preview_digest};
+    if(expected.preview_digest && !holdsArchiveReference(owner,expected))throw Error('This archive request is no longer pending.');
+    reviewedArchive={owner,generation,recovered:Boolean(expected.preview_digest),preview_id:packet.preview_id,preview_digest:packet.preview_digest};
     status.textContent='Review these records. Archiving excludes them from Insights and preserves their original history.';
     showArchiveRecoveryControl(owner,true);
   }
@@ -690,7 +695,10 @@
         if(!view || view.owner!==owner || view.generation!==generation-1) throw Error('Review your current selection first.');
         request={preview_id:view.preview_id,preview_digest:view.preview_digest};
         if(ids.length && !ids.includes(request.preview_id))throw Error('Check the previous archive first.');
-        saveOriginal(owner,request);archiveConfirming=owner;
+        if(view.recovered){
+          if(!holdsArchiveReference(owner,request))throw Error('This archive request is no longer pending.');
+        }else saveOriginal(owner,request);
+        archiveConfirming=owner;
         recoverable=true;
       } else {
         const selections=[...archiveSelections.values()],reason=document.getElementById('test-archive-reason').value.trim();
@@ -746,7 +754,13 @@
       clearArchivePreview();return;
     }
     if(owner && archivePanel() && event?.type==='storage'
-      && (event.key===null || event.key?.startsWith(archiveStoragePrefix(owner))) && !reviewedArchive && !archiveBusy){
+      && (event.key===null || event.key?.startsWith(archiveStoragePrefix(owner))) && !archiveBusy){
+      if(reviewedArchive){
+        if(!reviewedArchive.recovered)return;
+        try{if(holdsArchiveReference(owner,reviewedArchive))return;}catch{/* Withdraw an unverifiable preview. */}
+        archiveGeneration++;reviewedArchive=null;
+        document.getElementById('test-archive-content').textContent='';
+      }
       archivePanel().hidden=true;showPendingArchive();
     }
   }

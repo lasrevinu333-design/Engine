@@ -2132,12 +2132,22 @@
     return result;
   }
 
+  async function checkpointForGpsAction(record) {
+    const {activeQueueCheckpoint} = await import('./mobile/src/custodial/active-gps-lifecycle.js');
+    return activeQueueCheckpoint(localStorage, record);
+  }
+
   async function enqueueUnlocked(action, expectedGeneration = null) {
     // Caller/imported actions cannot manufacture a server acknowledgement.
     const {server_completion_receipt: ignoredReceipt, ...suppliedAction} = action;
     void ignoredReceipt;
     const record = normalizeRecord({ ...suppliedAction, replay_binding: replayBindingFor(suppliedAction) });
-    return mutateProtectedQueue((context) => new Promise((resolve, reject) => {
+    return mutateProtectedQueue(async context => {
+      queueOpeningCheckpoint(context);
+      const gpsCheckpoint = exactGpsOperationIdentity(record, record.operation_id)
+        ? await checkpointForGpsAction(record) : null;
+      queueOpeningCheckpoint(context);
+      return new Promise((resolve, reject) => {
         let tx = null;
         let result = null;
         let conflict = null;
@@ -2219,6 +2229,10 @@
             result = exact.id;
             return;
           }
+          // A worker can retire the original between the producer's initial
+          // cache read and this transaction. Return its original queue ID.
+          const delivered = gpsCheckpoint?.deliveredRow();
+          if (delivered != null) { result = delivered; return; }
           if (safeText(record.type) === 'commit_workflow' && record.completion_client_id) {
             const related = existingRows.filter((item) => safeText(item.type) === 'commit_workflow'
               && completionClientIdFor(item) === record.completion_client_id);
@@ -2287,7 +2301,8 @@
         };
         lookup.onerror = () => refuse(lookup.error || tx.error || new Error('Queue lookup failed.'));
         } catch (error) { refuse(error); }
-      }), { requireEnrollment: true, ...(expectedGeneration == null ? {} : { expectedGeneration }) });
+      });
+    }, { requireEnrollment: true, ...(expectedGeneration == null ? {} : { expectedGeneration }) });
   }
 
   function claimNextAction() {
@@ -2753,7 +2768,12 @@
         if (context !== undefined) queueOpeningCheckpoint(context);
       };
       requireOriginal();
-      return mutateProtectedQueue(context => new Promise((resolve, reject) => {
+      return mutateProtectedQueue(async context => {
+        requireOriginal(context);
+        const gpsCheckpoint = succeeded && exactGpsOperationIdentity(original,original.operation_id)
+          ? await checkpointForGpsAction(original) : null;
+        requireOriginal(context);
+        return new Promise((resolve, reject) => {
         let tx = null, changed = false, failure = null, abortAttempted = false;
         const refuse = cause => {
           failure = failure || cause; changed = false;
@@ -2804,6 +2824,10 @@
                 requireOriginal(context);
                 applyProcessResult(original, result);
                 requireOriginal(context);
+                // Only retire acknowledged GPS after its durable watermark
+                // exists. If this write fails the original row survives.
+                gpsCheckpoint?.acknowledge(original.id);
+                requireOriginal(context);
                 store.delete(original.id);
                 requireOriginal(context); return;
               }
@@ -2821,7 +2845,8 @@
           };
           request.onerror = () => refuse(request.error || tx.error || new Error('Queue completion lookup failed.'));
         } catch (admissionError) { refuse(admissionError); }
-      }), { requireEnrollment: true, expectedGeneration: original.security_generation ?? null }).then(changed => {
+      });
+      }, { requireEnrollment: true, expectedGeneration: original.security_generation ?? null }).then(changed => {
         // Admission is closed: compare observations/input only, never call its context here.
         requireOriginal(); return changed;
       });

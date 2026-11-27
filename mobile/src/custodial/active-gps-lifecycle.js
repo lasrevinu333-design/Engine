@@ -64,6 +64,41 @@ export function resolveActiveGpsSession(storage, deviceId) {
   return Object.freeze({ state: 'active', session: unique[0] });
 }
 
+function readCheckpoint(storage) {
+  const raw = storage.getItem(LAST_QUEUED_FIX);
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
+// Use the same protected watermark for producer admission and acknowledged outbox
+// retirement. Only the active session may advance it. An unrelated queued session
+// must never replace the current observation.
+export async function activeQueueCheckpoint(storage, action) {
+  const p = action.payload, binding = action.replay_binding;
+  const timestamp = Date.parse(p.p_observed_at);
+  const session = resolveActiveGpsSession(storage, p.p_device_identifier).session;
+  if (!session || !Number.isFinite(timestamp) || session.clientSessionId !== p.p_session_uuid
+      || session.locationCode !== p.p_location_code || binding.client_session_id !== session.clientSessionId
+      || binding.assignment_epoch !== session.assignmentEpoch
+      || ((binding.employee_id || !action.gps_capture_scope) && (binding.employee_id || null) !== session.employeeId)) return null;
+  const scopeId = await fixIdentity(session, null);
+  if (action.gps_capture_scope && action.gps_capture_scope !== scopeId) return null;
+  const current = () => JSON.stringify(resolveActiveGpsSession(storage, session.deviceId).session) === JSON.stringify(session);
+  return {
+    deliveredRow() {
+      if (!current()) return null;
+      const saved = readCheckpoint(storage);
+      return saved?.scopeId === scopeId && saved.timestamp === timestamp && Number.isSafeInteger(saved.queueId)
+        ? saved.queueId : null;
+    },
+    acknowledge(queueId) {
+      if (!current() || timestamp > Date.now() + FUTURE_TOLERANCE_MS) return;
+      const saved = readCheckpoint(storage);
+      if (saved?.scopeId === scopeId && saved.timestamp > timestamp && saved.timestamp <= Date.now() + FUTURE_TOLERANCE_MS) return;
+      storage.setItem(LAST_QUEUED_FIX, JSON.stringify({scopeId, timestamp, queueId}));
+    },
+  };
+}
+
 function normalizedPosition(position) {
   const coords = position?.coords || position || {};
   // Missing/boolean/string coordinates are not a measured zero.
@@ -170,9 +205,7 @@ export function createActiveGpsLifecycle({
         if (JSON.stringify(current().session) !== JSON.stringify(requested)) {
           return Object.freeze({ state: 'session_changed' });
         }
-        const stored = storage.getItem(LAST_QUEUED_FIX);
-        let previous;
-        try { previous = JSON.parse(stored); } catch { /* Old cache formats carry no usable watermark. */ }
+        const previous = readCheckpoint(storage);
         // A cached position can predate the latest one even after a page
         // restart. A clock correction still admits new work if the watermark
         // is outside the existing future tolerance.
@@ -192,12 +225,16 @@ export function createActiveGpsLifecycle({
           p_correlation_id: eventId,
           p_observed_at: observedAt,
         });
-        await enqueue(Object.freeze({ type: 'evaluate_location_proximity_v2', client_id: eventId, payload }));
+        await enqueue(Object.freeze({ type: 'evaluate_location_proximity_v2', client_id: eventId, payload,
+          gps_capture_scope: scopeId }));
         // If the document dies before this checkpoint, the protected outbox
         // still matches the first row by authority, session and observation
         // time. Distinct measurement bytes also have distinct operation IDs.
         await writeCheckpoint(() => {
-          if (JSON.stringify(current().session) === JSON.stringify(requested)) storage.setItem(LAST_QUEUED_FIX, JSON.stringify({scopeId, timestamp:sample.timestamp}));
+          if (JSON.stringify(current().session) !== JSON.stringify(requested)) return;
+          const saved = readCheckpoint(storage);
+          if (saved?.scopeId === scopeId && saved.timestamp >= sample.timestamp && saved.timestamp <= nowMs + FUTURE_TOLERANCE_MS) return;
+          storage.setItem(LAST_QUEUED_FIX, JSON.stringify({scopeId, timestamp:sample.timestamp}));
         });
         lastSessionId = requested.clientSessionId;
         lastObservedAt = sample.timestamp;

@@ -262,7 +262,8 @@
       const end=instant(row.end_at),lastDate=row.end_date||row.date;
       const pastDate=end===null&&/^\d{4}-\d{2}-\d{2}$/.test(lastDate||'')&&lastDate<localDate(now);
       const ended=end!==null?end<=now:pastDate;
-      const status=row.needs_review || (row.status==='SCHEDULED' && needsTimeReview)
+      const terminal=row.status==='CANCELLED' || row.status==='SUPERSEDED';
+      const status=!terminal && (row.needs_review || (row.status==='SCHEDULED' && needsTimeReview))
         ? 'REVIEW_REQUIRED' : text(row.status,'UNKNOWN');
       const when=`${eventDate(row.date)}${row.end_date&&row.end_date!==row.date?` → ${eventDate(row.end_date)}`:''}`;
       const start=instant(row.start_at)!==null?clock(row.start_at):localTime(row.start_time);
@@ -273,6 +274,7 @@
           `Custodial: ${[...(Array.isArray(row.requirements)?row.requirements.filter(x=>typeof x==='string'):[]),row.custodial_notes].filter(Boolean).map(x=>text(x)).join('; ')||'Not provided'}`,
           status==='CANCELLED'?'Cancelled':status==='SUPERSEDED'?'Superseded by a newer event':status==='REVIEW_REQUIRED'?'Needs source review — not an approved operational event':ended?'Scheduled to have ended — departure not independently confirmed':end===null?'End time/instant not provided — not automatically expired':'Scheduled event'],
         active:status==='SCHEDULED'&&!ended};
+      if(terminal && row.needs_review)card.lines.push('Needs source review');
       (ended||status==='CANCELLED'||status==='SUPERSEDED'?history:cards).push(card);
     }
     return{title:'Events',cards,history,note:'Structured Events data only. Cancelled, superseded and scheduled-ended records move to history; source mail is not displayed. Scheduled end is not a physical departure observation.'};
