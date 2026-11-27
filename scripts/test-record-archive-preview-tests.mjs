@@ -12,3 +12,46 @@ let valid=true;await assert.rejects(run({assertCurrent(){if(!valid)throw Error('
 const mutable={...selection};const stable=await run({selections:[mutable],readTruth:async()=>{mutable.session_uuid='changed-by-caller';return truth;}});assert.equal(stable.records[0].session_uuid,selection.session_uuid);checks++;
 await assert.rejects(run({reason:' '}));checks++;
 console.log(JSON.stringify({status:'PASS',checks,actual_writes:0,real_records_selected:0,archive_execution:false,scope:'read-only exact-record preview contract with synthetic data'}));
+
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+const page=readFileSync(new URL('../operational-insights.js',import.meta.url),'utf8');
+const start=page.indexOf('  const archivePanel='),end=page.indexOf("  window.addEventListener('focus'",start);
+assert.ok(start>0&&end>start);
+const buttons=new Map(),stored=new Map(),requests=[];
+const node=()=>({hidden:false,disabled:false,textContent:'',value:'',children:[],append(child){this.children.push(child);},addEventListener(){}});
+function element(id){if(!buttons.has(id))buttons.set(id,node());return buttons.get(id);}
+const original=id(10),digest='9'.repeat(64),ownerA='fixture-A',expected={preview_id:original,preview_digest:digest};
+const selected=new Map([[selection.session_id,selection]]);
+let owner=ownerA,reply,refreshes=0;
+const context={
+ document:{getElementById:element,createElement:node},crypto:{randomUUID:()=>original},
+ sessionStorage:{getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v),removeItem:k=>stored.delete(k)},
+ correctionRecoveryBinding:()=>owner,canCorrect:()=>Boolean(owner),archiveSelections:selected,
+ dateTime:x=>x,safe:error=>error.message,loadAll:async()=>{refreshes++;},setStatus(){},
+ correctionEnvelope:async(path,input)=>{requests.push([path.split('/').at(-1),input.body]);return reply(input.body);}
+};
+function openPage(){
+ return runInNewContext('let archiveGeneration=0,reviewedArchive=null,archiveBusy=false,pageClosed=false;'+page.slice(start,end)+
+ ';({act:archiveAction,resume:showPendingArchive,change:()=>archiveGeneration++})',{...context});
+}
+let ui=openPage();
+const prepared={...expected,state:'PREVIEW',reason:'Fixture reason',records:[selection],expires_at:new Date(Date.now()+120000).toISOString()};
+element('test-archive-reason').value=prepared.reason;
+reply=()=>({...prepared,records:[{...selection,session_uuid:'other'}]});
+await ui.act('preview');assert.match(element('test-archive-status').textContent,/does not match/);
+await ui.act('confirm');assert.equal(requests.length,1);
+reply=()=>prepared;
+await ui.act('preview');assert.equal(element('confirm-test-archive').hidden,false);assert.equal(stored.size,0);
+ui.change();await ui.act('confirm');assert.equal(requests.length,2);
+await ui.act('preview');
+owner='fixture-B';await ui.act('confirm');assert.equal(requests.length,3);
+owner=ownerA;await ui.act('preview');
+reply=()=>{throw Error('unavailable');};await ui.act('confirm');
+assert.equal(stored.size,1);assert.match(element('test-archive-status').textContent,/verification/);
+assert.deepEqual(JSON.parse([...stored.values()][0]),expected);
+ui=openPage();ui.resume();assert.equal(element('check-test-archive').hidden,false);
+reply=()=>({...expected,state:'ARCHIVED',archived_count:1});await ui.act('check');
+assert.equal(requests.at(-1)[0],'status');assert.equal(requests.filter(([action])=>action==='confirm').length,1);
+assert.equal(stored.size,0);assert.equal(refreshes,1);assert.match(element('test-archive-status').textContent,/1 selected/);
+console.log('PASS selected-record preview, explicit confirmation, selection and manager changes, interrupted reply and original status after reopen');

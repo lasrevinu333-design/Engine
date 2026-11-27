@@ -55,7 +55,7 @@
     focusTarget: els.evidenceHeading, readEnvelope: readCompletionEnvelope,
     }) : null;
 
-  const archiveSelections=new Map();let archiveGeneration=0;
+  const archiveSelections=new Map();let archiveGeneration=0, reviewedArchive=null, archiveBusy=false;
   let correctionPanel=null,correctionModule=null;
   const correctionBinding=()=>{
     const session=window.MemphisAuth?.readSession?.();
@@ -560,7 +560,7 @@
   });
   els.closeEvidence?.addEventListener('click', () => evidenceView?.clear({returnToSelection:true}));
   function clearArchivePreview(){
-    archiveGeneration++;archiveSelections.clear();
+    archiveGeneration++;archiveSelections.clear();reviewedArchive=null;
     const panel=document.getElementById('test-archive-preview'),content=document.getElementById('test-archive-content'),reason=document.getElementById('test-archive-reason');
     if(panel)panel.hidden=true;if(content)content.textContent='';if(reason)reason.value='';
   }
@@ -572,22 +572,97 @@
     const panel=document.getElementById('test-archive-preview');if(panel)panel.hidden=true;
   });
   document.getElementById('test-archive-reason')?.addEventListener('input',()=>{archiveGeneration++;const panel=document.getElementById('test-archive-preview');if(panel)panel.hidden=true;});
-  document.getElementById('preview-test-archive')?.addEventListener('click',()=>void (async()=>{
-    const panel=document.getElementById('test-archive-preview'),status=document.getElementById('test-archive-status'),content=document.getElementById('test-archive-content');
-    if(!panel||!status||!content)return;
-    const owner=correctionBinding(),generation=++archiveGeneration;
-    const assertCurrent=()=>{if(generation!==archiveGeneration||!canCorrect()||owner!==correctionBinding())throw Error('Manager access or selection changed.');};
-    panel.hidden=false;content.textContent='';status.textContent='Verifying the selected completed records…';
+  const archivePanel=()=>document.getElementById('test-archive-preview');
+  const archiveButton=id=>document.getElementById(id+'-test-archive');
+  const archiveStorageKey=owner=>'custodial.insights.original-archive.v1.'+owner;
+  function readOriginal(owner) {
+    const raw=sessionStorage.getItem(archiveStorageKey(owner));
+    if (!raw) return null;
+    const v=JSON.parse(raw);
+    if (!v || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v.preview_id) || !/^[a-f0-9]{64}$/.test(v.preview_digest)) throw Error('Saved archive reference could not be verified.');
+    return {preview_id:v.preview_id,preview_digest:v.preview_digest};
+  }
+  const archiveRequest=(action,body)=>correctionEnvelope('/admin-api/custodial/insights/archive/'+action,
+    {method:'POST',body,operationId:body.preview_id,contract:'insights.archive.v1'});
+  function archiveControls(active,check) {
+    for(const [id,visible] of [['confirm',active],['check',check]]){const b=archiveButton(id);if(b){b.hidden=!visible;b.disabled=archiveBusy;}}
+  }
+  function showArchive(packet,expected,owner,generation) {
+    if (!canCorrect() || owner!==correctionRecoveryBinding() || generation!==archiveGeneration) return;
+    if (packet.preview_id!==expected.preview_id || !/^[a-f0-9]{64}$/.test(packet.preview_digest)
+      || expected.preview_digest && packet.preview_digest!==expected.preview_digest) throw Error('Original archive receipt could not be verified.');
+    const status=document.getElementById('test-archive-status'),content=document.getElementById('test-archive-content');
+    archivePanel().hidden=false;content.textContent='';reviewedArchive=null;
+    if (['ARCHIVED','EXPIRED','STALE'].includes(packet.state)) {
+      if(packet.state==='ARCHIVED' && (!Number.isInteger(packet.archived_count) || packet.archived_count<1 || packet.archived_count>20)) throw Error('Archive count unavailable.');
+      const held=readOriginal(owner);
+      if(held?.preview_id===packet.preview_id && held.preview_digest===packet.preview_digest) sessionStorage.removeItem(archiveStorageKey(owner));
+      archiveControls(false,false);
+      status.textContent=packet.state==='ARCHIVED'?packet.archived_count+' selected test record(s) archived from Insights. Their history is preserved.':packet.state==='STALE'?'The selected records changed. Review a new selection.':'The archive preview expired. Select and review the records again.';
+      if(packet.state==='ARCHIVED') {
+        const message=status.textContent;
+        const refreshed=loadAll(), expectedGeneration=archiveGeneration;
+        void refreshed.then(()=>{
+          if(!pageClosed && owner===correctionRecoveryBinding() && expectedGeneration===archiveGeneration){
+            archivePanel().hidden=false;status.textContent=message;
+          }
+        });
+      }
+      return;
+    }
+    if(packet.state!=='PREVIEW' || !Array.isArray(packet.records) || !packet.records.length || packet.records.length>20
+      || typeof packet.reason!=='string' || !(Date.parse(packet.expires_at)>Date.now())) throw Error('A current archive preview is required.');
+    const originals=new Map(packet.records.map(record=>[record.session_id,record.session_uuid]));
+    if(originals.size!==packet.records.length || [...originals].some(([id,identity])=>!id || typeof identity!=='string' || !identity)
+      || expected.selections && (expected.reason!==packet.reason || originals.size!==expected.selections.length
+        || expected.selections.some(s=>originals.get(s.session_id)!==s.session_uuid))) throw Error('The preview does not match the selected records.');
+    const list=document.createElement('ul');
+    for(const record of packet.records){const item=document.createElement('li');item.textContent=
+      (record.current_employee_name||'Recorded employee')+' · '+(record.current_location_name||'Recorded location')+' · '+dateTime(record.current_started_at)+' — '+dateTime(record.current_ended_at)+' · '+record.session_uuid;list.append(item);}
+    content.append(list);const reason=document.createElement('p');reason.textContent='Reason: '+packet.reason;content.append(reason);
+    reviewedArchive={owner,generation,preview_id:packet.preview_id,preview_digest:packet.preview_digest};
+    status.textContent='Review these records. Archiving excludes them from Insights and preserves their original history.';
+    archiveControls(true,false);
+  }
+  async function archiveAction(action) {
+    if(archiveBusy || !canCorrect())return;
+    const owner=correctionRecoveryBinding();
+    const generation=++archiveGeneration;
+    const view=reviewedArchive;reviewedArchive=null;archiveBusy=true;
+    const status=document.getElementById('test-archive-status'),panel=archivePanel();
+    if(!panel){archiveBusy=false;return;}
+    panel.hidden=false;archiveControls(false,false);
+    let recoverable=false;
     try{
-      assertCurrent();const {prepareTestRecordArchivePreview}=await import('./manager-test-record-archive-preview.mjs');assertCurrent();
-      const packet=await prepareTestRecordArchivePreview({selections:[...archiveSelections.values()],reason:document.getElementById('test-archive-reason').value,assertCurrent,
-        readTruth:id=>correctionEnvelope(`/admin-api/custodial/cleaning-sessions/${encodeURIComponent(id)}/truth`)});
-      assertCurrent();const list=document.createElement('ul');
-      for(const record of packet.records){const item=document.createElement('li');item.textContent=`${record.current_employee_name||'Recorded employee'} · ${record.current_location_name||'Recorded location'} · ${dateTime(record.current_started_at)} — ${dateTime(record.current_ended_at)}`;list.append(item);}
-      content.append(list);const reason=document.createElement('p');reason.textContent='Reason: '+packet.reason;content.append(reason);
-      status.textContent='Review prepared. These records remain in history and Insights. Archiving is not enabled; no records were changed.';
-    }catch(error){if(generation===archiveGeneration){content.textContent='';status.textContent=safe(error);}}
-  })());
+      const held=readOriginal(owner);
+      let request;
+      if(action==='check' || held && action==='preview'){if(!held)throw Error('No pending archive to check.');request=held;action='status';recoverable=true;}
+      else if(action==='confirm') {
+        if(!view || view.owner!==owner || view.generation!==generation-1) throw Error('Review your current selection first.');
+        request={preview_id:view.preview_id,preview_digest:view.preview_digest};
+        if(held && (held.preview_id!==request.preview_id || held.preview_digest!==request.preview_digest)) throw Error('Check the previous archive first.');
+        sessionStorage.setItem(archiveStorageKey(owner),JSON.stringify(request));
+        recoverable=true;
+      } else {
+        const selections=[...archiveSelections.values()],reason=document.getElementById('test-archive-reason').value.trim();
+        if(!selections.length || selections.length>20 || !reason || reason.length>1000) throw Error('Select up to 20 completed test records and give a reason.');
+        request={preview_id:crypto.randomUUID(),selections,reason};
+      }
+      const result=await archiveRequest(action,request);
+      archiveBusy=false;showArchive(result,request,owner,generation);
+    }catch(error){
+      if(owner===correctionRecoveryBinding() && generation===archiveGeneration){
+        status.textContent=recoverable?'The original archive needs verification. Check its status.':safe(error);
+        archiveBusy=false;archiveControls(false,recoverable);
+      }
+    }finally{archiveBusy=false;}
+  }
+  for(const action of ['preview','confirm','check'])archiveButton(action)?.addEventListener('click',()=>void archiveAction(action));
+  function showPendingArchive(){
+    const owner=correctionRecoveryBinding();if(!owner || !archivePanel())return;
+    try{if(!readOriginal(owner))return;archivePanel().hidden=false;document.getElementById('test-archive-status').textContent='A previous archive needs verification.';archiveControls(false,true);}
+    catch{setStatus('Saved archive status unavailable.','error');}
+  }
 
   window.addEventListener('focus',revalidateAuthority);
   window.addEventListener('storage',revalidateAuthority);
@@ -596,10 +671,10 @@
   document.addEventListener?.('visibilitychange',revalidateAuthority);
   window.addEventListener('beforeunload',event=>{if(correctionPanel?.hasUnresolved()){event.preventDefault();event.returnValue='';}});
   window.addEventListener('pagehide', () => {cancelExpiry();clearSensitiveFilters();correctionPanel?.retire();pageClosed=true;statusGeneration+=1;Object.keys(paths).forEach(withdraw);evidenceView?.clear();renderAll();});
-  window.addEventListener('pageshow', () => {correctionPanel?.resume();if(pageClosed){pageClosed=false;void loadAll();}});
+  window.addEventListener('pageshow', () => {correctionPanel?.resume();if(pageClosed){pageClosed=false;void loadAll().then(showPendingArchive);}});
   window.addEventListener('online', () => { revalidateAuthority();if (state.activeTab) setStatus('Connection restored. Refresh operational evidence.', 'ok'); });
 
   const hashTab = () => {const name=String(window.location?.hash || '').replace(/^#panel-/, '');if(els.tabs.some(tab=>tab.dataset.tab===name))setTab(name);};
   window.addEventListener('hashchange', hashTab);hashTab();
-  void loadAll().then(recoverCorrection);
+  void loadAll().then(()=>{showPendingArchive();return recoverCorrection();});
 })();

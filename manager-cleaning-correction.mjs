@@ -38,7 +38,7 @@ export function createCleaningCorrectionPanel({document,panel,status,content,api
   const check=()=>{if(!current()){deny();throw new Error('Manager access changed.');}};
   function clear(){if(unresolved()){if(!current()){deny();return false;}status.textContent='Keep this original correction open and check its saved outcome before starting another.';return false;}generation++;state='EMPTY';owner=null;scope=null;pinned=null;content.replaceChildren();panel.hidden=true;return true;}
   function validateTruth(value,row){
-    if(!value||value.session_id!==row.session_id||(row.session_uuid!==undefined&&value.session_uuid!==row.session_uuid)||value.status!=='completed'||!instant(value.current_started_at)||!instant(value.current_ended_at)||Date.parse(value.current_ended_at)<Date.parse(value.current_started_at))throw new Error('Only a verified completed record can be corrected here. Interrupted or pending work requires its existing recovery process.');
+    if(!value||value.session_id!==row.session_id||(row.session_uuid!==undefined&&value.session_uuid!==row.session_uuid)||!['closed','completed'].includes(value.status)||!instant(value.current_started_at)||!instant(value.current_ended_at)||Date.parse(value.current_ended_at)<Date.parse(value.current_started_at))throw new Error('Only a verified completed record can be corrected here. Interrupted or pending work requires its existing recovery process.');
     if(value.correction_id!==null&&value.correction_id!==undefined&&!UUID.test(value.correction_id))throw new Error('Current correction reference is unavailable.');
     return value;
   }

@@ -3,7 +3,7 @@ const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}
 const instant=x=>typeof x==='string'&&/(?:Z|[+-]\d\d:\d\d)$/.test(x)&&Number.isFinite(Date.parse(x));
 const fields=['session_id','session_uuid','status','correction_id','current_employee_name','current_location_name',...['original_','current_'].flatMap(prefix=>['employee_id','location_id','device_id','started_at','ended_at'].map(key=>prefix+key))];
 function snapshot(value,selection){
- if(!value||value.session_id!==selection.session_id||value.session_uuid!==selection.session_uuid||value.status!=='completed'
+ if(!value||value.session_id!==selection.session_id||value.session_uuid!==selection.session_uuid||!['closed','completed'].includes(value.status)
   ||!instant(value.current_started_at)||!instant(value.current_ended_at)||Date.parse(value.current_ended_at)<Date.parse(value.current_started_at)
   ||value.correction_id!=null&&!uuid(value.correction_id))throw Error('Exact completed record could not be verified.');
  for(const key of fields){const v=value[key];if(v!=null&&((key.endsWith('_id')&&!uuid(v))||(key.endsWith('_name')&&(typeof v!=='string'||v.length>300))||(key.endsWith('_at')&&!instant(v))))throw Error('Exact record facts are unavailable.');}
