@@ -4,7 +4,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import vm from 'node:vm';
 const file='mobile/src/chatscope/app.jsx',source=readFileSync(new URL('../'+file,import.meta.url),'utf8');
-const original=execFileSync('git',['show','HEAD:'+file],{cwd:new URL('..',import.meta.url),encoding:'utf8'});
+const original=execFileSync('git',['show','edd2c2736659457cf7c15a6585cea36ff19f600e:'+file],{cwd:new URL('..',import.meta.url),encoding:'utf8'});
 function callback(text){const marker='onCreated={async (id,assertCurrent,retireOriginal) => {',at=text.indexOf(marker);assert.ok(at>=0);const end=text.indexOf(' }} />}',at);assert.ok(end>at);return 'async (id,assertCurrent,retireOriginal) => {'+text.slice(at+marker.length,end)+' }';}
 const id='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';
 function deferred(){let resolve;const promise=new Promise(r=>{resolve=r;});return {promise,resolve};}

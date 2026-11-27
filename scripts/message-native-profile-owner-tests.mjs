@@ -5,7 +5,7 @@ import {principalIdentity,profileMatchesPrincipal} from '../mobile/src/custodial
 const source=readFileSync(new URL('../mobile/src/chatscope/app.jsx',import.meta.url),'utf8');
 const part=(a,b)=>{const x=source.indexOf(a),y=source.indexOf(b,x+a.length);assert.ok(x>=0&&y>x);return source.slice(x,y);};
 const helpers=part('function custodialNativeWriterRequired()', '\nlet outboxOrderCounter =');
-const load=part('  const loadIdentity = useCallback(', '\n  const loadThreads =');
+const load=part('  const loadIdentity = useCallback(', '\n  const readThreadList =');
 const native=part('function isNativeCustodialAuthority()', '\nfunction employeeDeviceId()');
 const P={schema_version:'custodial-protected-principal.v1',device_id:'KIOSK_08',employee_id:'95000000-0000-4000-8000-000000000002',credential_id:'95000000-0000-4000-8000-000000000004',credential_operation_id:'95000000-0000-4000-8000-000000000005',assignment_epoch:7,installation_seal:'synthetic-original-installation',enrolled_at:'2026-10-12T00:00:00Z'};
 const U='95000000-0000-4000-8000-000000000006',other='95000000-0000-4000-8000-000000000007';

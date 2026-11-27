@@ -9,7 +9,7 @@ async function openChatProfileForSourceFixture(scope,mapped) {
  if(scope.EMPLOYEE_CONTEXT !== true || scope.window?.MemphisCustodialSecurity?.native !== true)return mapped;
  scope.identityRef ||= {current:mapped};scope.accessEpoch ||= {current:1};scope.mounted ||= {current:true};
  scope.currentDeviceId ||= mapped.canonical_device_id;scope.useCallback ||= fn=>fn;scope.setIdentity ||= ()=>{};
- const start=source.indexOf('  const loadIdentity = useCallback('),end=source.indexOf('\n  const loadThreads =',start);
+ const start=source.indexOf('  const loadIdentity = useCallback('),end=source.indexOf('\n  const readThreadList =',start);
  assert.ok(start>0&&end>start);const originalApi=scope.api;
  const profile={...mapped};delete profile.authenticated;
  scope.api=async path=>{assert.equal(path,'/me/by-device?device_id='+scope.currentDeviceId);return {ok:true,data:{...profile},meta:{fixture:true}};};
@@ -85,7 +85,7 @@ async function managerOutboxSessionCases(){
    CustomEvent:class{constructor(type){this.type=type;}},API:'https://source.invalid/messaging-api',
    MAX_MESSAGE_LENGTH:2000,MESSAGE_OUTBOX_SCHEMA:'chatscope-message-outbox.v2',DELETE_OUTBOX_SCHEMA:'chatscope-delete-outbox.v2',
    isNativeCustodialAuthority:()=>false,useCallback:fn=>fn,currentDeviceId:saved.device_id,identityRef:{current:mapped},mounted:{current:true},accessEpoch:{current:1},
-   outboxRetryInFlight:{current:null},selectedRef:{current:''},serializeDelivery:fn=>fn(),setMessageRecoveries:r=>{recoveries=r;},setDeleteRecoveries:r=>{recoveries=r;},
+   directOpenListRead:{current:null},threadListLoadSequence:{current:0},threadSelectionEpoch:{current:0},outboxRetryInFlight:{current:null},selectedRef:{current:''},serializeDelivery:fn=>fn(),setMessageRecoveries:r=>{recoveries=r;},setDeleteRecoveries:r=>{recoveries=r;},
    setHeldReadOriginals:value=>heldReadChanges.push(value),
    setIdentity:value=>views.push(['identity',value]),setThreads:value=>views.push(['threads',value]),setMessages:value=>views.push(['messages',value]),
    setSelectedId:value=>views.push(['selected',value]),setLoadingMessages:value=>views.push(['loading',value]),setMobileThread:value=>views.push(['mobile',value]),
@@ -451,6 +451,21 @@ async function managerOutboxSessionCases(){
    if(n===2){original=x.values.get(x.key);views=x.views.length;x.setSession(null);}
   }});await lost.scope.invoke(T);assert.equal(lost.values.get(lost.key),original);assert.equal(lost.writes.length,1);assert.equal(lost.views.length,views);
  });
+ await check('destructive-deletion-notice-matches-readable-original', async () => {
+  for (const condition of ['vanished', 'malformed', 'matching']) {
+   const x = fixture({ action: 'destructive-delete' });
+   const bytes = condition === 'matching' ? x.raw : condition === 'malformed' ? '{' : null;
+   x.values.set(x.key, bytes);
+   await x.scope.invoke(T);
+   assert.equal(x.calls.length, 0);
+   assert.equal(x.uuids(), 0);
+   assert.equal(x.values.get(x.key), bytes);
+   const notice = x.views.find(row => row[0] === 'notice');
+   assert.equal(notice?.[1], condition === 'matching'
+    ? 'Conversation removal is saved. Server confirmation is still pending.'
+    : 'Conversation removal save could not be confirmed. Original requests remain protected.');
+  }
+ });
  await check('destructive-uncertain-original-never-mints-replacement-or-resends',async()=>{
   const x=fixture({action:'destructive-delete',error:Error('SYNTHETIC_LOST_REPLY')});await x.scope.invoke(T);
   const original=x.values.get(x.key);assert.equal(x.calls.length,1);assert.equal(x.uuids(),1);
@@ -773,7 +788,7 @@ async function chatscopeNativeBootstrapCases(){
  const begin=source.indexOf('function isNativeCustodialAuthority()'),end=source.indexOf('// Employee Messenger authenticates',begin);
  const guards=source.slice(source.indexOf('function outboxKey(id)'),source.indexOf('function custodialEmployeeMessage()'));
  const work=source.slice(source.indexOf('async function custodialSecurityPaused()'),source.indexOf('async function retainOutboxFailure('));
- const load=source.slice(source.indexOf('  const loadIdentity = useCallback('),source.indexOf('\n  const loadThreads =',source.indexOf('  const loadIdentity = useCallback(')));
+ const load=source.slice(source.indexOf('  const loadIdentity = useCallback('),source.indexOf('\n  const readThreadList =',source.indexOf('  const loadIdentity = useCallback(')));
  const fallback=source.slice(source.indexOf('if (EMPLOYEE_CONTEXT &&'),source.indexOf('\nfunction resolveBackUrl()'));
  assert.ok(begin>0&&end>begin&&guards.includes('function custodialWorkSecurity()')&&load.includes('const loadIdentity'));
  const requested=process.argv.find(arg=>arg.startsWith('--chatscope-bootstrap-case='))?.slice('--chatscope-bootstrap-case='.length),completed=[];
@@ -1118,7 +1133,7 @@ async function genericManagerScope(storage,request,extra={}){
    return request(path,options);
   }});
  const nativeStart=source.indexOf('function isNativeCustodialAuthority()'),nativeEnd=source.indexOf('\nfunction employeeDeviceId()',nativeStart);
- const identityStart=source.indexOf('  const loadIdentity = useCallback('),identityEnd=source.indexOf('\n  const loadThreads =',identityStart);
+ const identityStart=source.indexOf('  const loadIdentity = useCallback('),identityEnd=source.indexOf('\n  const readThreadList =',identityStart);
  assert.ok(nativeStart>0&&nativeEnd>nativeStart&&identityStart>0&&identityEnd>identityStart);
  vm.runInContext(source.slice(nativeStart,nativeEnd)+'\n'+source.slice(from,to)+'\n'+source.slice(identityStart,identityEnd)+'\nthis.openIdentity=loadIdentity;',scope);
  await scope.openIdentity();
@@ -1402,6 +1417,8 @@ async function mutationOwnerCases(){
   const readKey='mz_chatscope_read_outbox:'+U+':'+T,deleteKey='mz_chatscope_delete_outbox:'+M,sendId='msg:'+M,sendKey=(kind==='chat'?'mz_chatscope_outbox:':'mz_messenger_v2_outbox:')+sendId,key=action==='read'?readKey:action==='send'?sendKey:deleteKey;
   const saved={schema_version:action==='read'?'chatscope-read-outbox.v2':action==='send'?(opts.oldSend?'chatscope-message-outbox.v2':'chatscope-message-outbox.v3'):(opts.newDelete?'chatscope-delete-outbox.v3':'chatscope-delete-outbox.v2'),id:action==='read'?U+':'+T:action==='send'?sendId:M,thread_id:T,user_id:U,device_id:P.device_id,security_generation:1,created_at:1,...(action==='read'?{through_message_id:M,through_at:'2026-10-12T01:00:00Z'}:action==='send'?{body:'Original synthetic text',memphis:Boolean(opts.memphis),message_type:'text',metadata_json:{}}:{}),...(opts.pinned?{expected_employee_id:P.employee_id,expected_credential_id:P.credential_id,expected_assignment_epoch:'7'}:{}),...(opts.savedChanges||{})};
   const original=JSON.stringify(saved),values=new Map(opts.producer?[]:[[key,opts.malformedStored?'not-json-original':original]]),calls=[],mutations=[],notices=[];
+  if (opts.priorDeletion) values.set('mz_chatscope_delete_outbox:'+OTHER, opts.priorDeletion === 'matching'
+   ? JSON.stringify({ ...saved, id: OTHER }) : opts.priorDeletion === 'malformed' ? '{' : null);
   if(opts.existing)values.set(key,opts.existing==='malformed'?'original-malformed':original);
   const heldKey=(kind==='chat'?'mz_chatscope_outbox:':'mz_messenger_v2_outbox:')+'msg:'+OTHER;
   const heldOriginal=JSON.stringify({...saved,schema_version:'chatscope-message-outbox.v2',id:'msg:'+OTHER,body:'Older untracked original',created_at:0});
@@ -1620,6 +1637,15 @@ async function mutationOwnerCases(){
   const successorRows=[{id:'successor-ui',body:'Current owner conversation'}];
   for(const update of deferredChat.messageUpdates)if(typeof update==='function')assert.equal(update(successorRows),successorRows,'Deferred old-owner publication must preserve successor UI');
   cases.push('chat deferred message UI updaters require the same native owner at use');
+  for (const condition of ['vanished', 'malformed', 'matching']) {
+   const held = await exercise('chat', 'delete', { pinned: true, producer: true, newDelete: true, priorDeletion: condition });
+   assert.equal(held.calls.length, 0);
+   assert.equal(held.mutations.length, 0);
+   assert.equal(held.values.get('mz_chatscope_delete_outbox:'+OTHER), condition === 'matching'
+    ? JSON.stringify({ ...JSON.parse(held.original), id: OTHER }) : condition === 'malformed' ? '{' : null);
+   assert.ok(held.notices.includes(condition === 'matching' ? 'Conversation removal is saved. Server confirmation is still pending.'
+    : 'Conversation removal save could not be confirmed. Original requests remain protected.'));
+  }
   const lateDeletion=await exercise('chat','delete',{pinned:true,producer:true,newDelete:true,deleteArrivesAtAdmission:true,outcomeEnvelope:row=>exact(row,'delete')});
   assert.equal(lateDeletion.row,null,'Late uncertain original must refuse a fresh retained deletion');
   assert.equal(lateDeletion.calls.length,0,'Late uncertain original must refuse another deletion effect');

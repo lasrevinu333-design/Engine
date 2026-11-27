@@ -1247,6 +1247,7 @@ function MessengerApp() {
   const accessEpoch = useRef(0);
   const messageLoadSequence = useRef(0);
   const threadListLoadSequence = useRef(0);
+  const directOpenListRead = useRef(null);
   const threadSelectionEpoch = useRef(0);
   const draftKey = `${identity?.msg_user_id || ''}:${selectedId}`;
   const updateDraft = useCallback((key, html, assertOriginal) => {
@@ -1433,7 +1434,7 @@ function MessengerApp() {
     return mapped;
   }, [currentDeviceId]);
 
-  const loadThreads = useCallback(async ({ preferId = '', assertCurrent, preserveNotice = false } = {}) => {
+  const readThreadList = useCallback(async ({ preferId = '', assertCurrent, preserveNotice = false } = {}) => {
     const selectionEpoch = threadSelectionEpoch.current;
     const listSequence = ++threadListLoadSequence.current;
     assertCurrent?.();
@@ -1494,6 +1495,25 @@ function MessengerApp() {
     if (!preserveNotice) setNotice('');
     return rows;
   }, [currentDeviceId, loadIdentity, setNotice]);
+
+  const loadThreads = useCallback(async (options = {}) => {
+    if (directOpenListRead.current) {
+      const mapped = identityRef.current, epoch = accessEpoch.current;
+      // Reopening a thread can wake the sidebar poll. Let the explicit open
+      // reconcile its list first so the poll cannot supersede that response.
+      await directOpenListRead.current.catch(() => {});
+      options.assertCurrent?.();
+      if (!mounted.current || identityRef.current !== mapped || accessEpoch.current !== epoch) return [];
+    }
+    const request = readThreadList(options);
+    if (!options.confirmingDirectOpen) return request;
+    directOpenListRead.current = request;
+    try {
+      return await request;
+    } finally {
+      if (directOpenListRead.current === request) directOpenListRead.current = null;
+    }
+  }, [readThreadList]);
 
   const flushReadOutbox = useCallback(async () => {
     const mapped = identityRef.current;
@@ -2321,6 +2341,26 @@ function MessengerApp() {
     const mapped = identityRef.current;
     let assertManager = () => {};
     let requireNoSavedDeletion = () => {};
+    function inspectPriorDeletion(assertOwner, employeeOwner) {
+      assertOwner();
+      for (let index = 0; index < localStorage.length; index++) {
+        const key = localStorage.key(index);
+        if (!key?.startsWith('mz_chatscope_delete_outbox:')) continue;
+        let row;
+        try { row = JSON.parse(localStorage.getItem(key)); } catch {}
+        let notice;
+        if (!row || typeof row !== 'object' || Array.isArray(row)) {
+          notice = 'Conversation removal save could not be confirmed. Original requests remain protected.';
+        } else if (row.thread_id === thread.id && row.user_id === mapped.msg_user_id && row.device_id === currentDeviceId) {
+          const pending = isValidDeleteOutboxEntry(row, key) && (employeeOwner
+            ? validOriginalEmployeeAction(row, 'delete') && originalEmployeeMessageMatches(row, employeeOwner)
+            : !hasEmployeeMessagePins(row));
+          notice = pending ? 'Conversation removal is saved. Server confirmation is still pending.'
+            : 'Conversation removal save could not be confirmed. Original requests remain protected.';
+        }
+        if (notice) throw Object.assign(originalMessageHeld(), { deletionNotice: notice });
+      }
+    }
     try {
       if (!EMPLOYEE_CONTEXT) {
         const current = originalManagerOutboxOwner(mapped,currentDeviceId,identityRef,accessEpoch,mounted);
@@ -2332,19 +2372,14 @@ function MessengerApp() {
         assertManager();
         if (!confirm(`Delete “${title}” from your Messenger? Other participants keep their copy.`)) return;
         assertManager();
-        // An uncertain original is not permission to mint a replacement id.
-        requireNoSavedDeletion = () => {
-          assertManager();
-          for (let index=0;index<localStorage.length;index++) {
-            const savedKey=localStorage.key(index);
-            if (!savedKey?.startsWith('mz_chatscope_delete_outbox:')) continue;
-            const existing=JSON.parse(localStorage.getItem(savedKey));
-            if (existing.thread_id===id && existing.user_id===mapped.msg_user_id && existing.device_id===currentDeviceId) throw originalMessageHeld();
-          }
-        };
+        requireNoSavedDeletion = () => inspectPriorDeletion(assertManager);
         requireNoSavedDeletion();
       }
-    } catch { return; }
+    } catch (error) {
+      try { assertManager(); } catch { return; }
+      if (error?.deletionNotice) setNotice(error.deletionNotice, 'error');
+      return;
+    }
     if (!mapped?.msg_user_id || !currentDeviceId) {
       setNotice('Messenger identity could not be resolved.', 'error');
       return;
@@ -2365,17 +2400,13 @@ function MessengerApp() {
       // The same source actor/thread may gain an uncertain original while
       // waiting for mutation admission. Recheck under that existing writer
       // boundary before saving or dispatching another deletion id.
-      requireNoSavedDeletion = () => {
-        assertDeleteOwner();
-        for (let index=0;index<localStorage.length;index++) {
-          const savedKey=localStorage.key(index);
-          if (!savedKey?.startsWith('mz_chatscope_delete_outbox:')) continue;
-          const existing=JSON.parse(localStorage.getItem(savedKey));
-          if (existing.thread_id===originalThreadId && existing.user_id===mapped.msg_user_id && existing.device_id===currentDeviceId) throw originalMessageHeld();
-        }
-      };
+      requireNoSavedDeletion = () => inspectPriorDeletion(assertDeleteOwner, owner);
       try { requireNoSavedDeletion(); }
-      catch { setNotice('Conversation removal is saved. Server confirmation is still pending.', 'error');return; }
+      catch (error) {
+        try { assertDeleteOwner(); } catch { return; }
+        setNotice(error.deletionNotice || 'Conversation removal save could not be confirmed. Original requests remain protected.', 'error');
+        return;
+      }
     }
     const publishDelete = (setter,value) => {
       assertDeleteOwner();
@@ -2417,6 +2448,7 @@ function MessengerApp() {
       assertDeleteOwner();
     } catch (error) {
       try { assertDeleteOwner(); } catch { return; }
+      if (error?.deletionNotice) { setNotice(error.deletionNotice, 'error'); return; }
       setNotice(employee ? 'Conversation removal save could not be confirmed. Original requests remain protected.'
         : securityPauseError(error) ? 'Phone verification must finish before deleting a conversation. Saved messages are retained.' : 'Conversation could not be saved for deletion. Try again.', 'error');
       return;
@@ -2842,7 +2874,7 @@ function MessengerApp() {
     </section>}
     {heldReadOriginals && <div className="mz-chat-status error" role="status">A saved read acknowledgement cannot be verified. Its original data remains held; no read was sent or cleared for that record.</div>}
     {status && <div className={`mz-chat-status ${statusKind}`} role="status" aria-live="polite">{status}</div>}
-    {newConversation && identity?.msg_user_id && <NewConversation key={`${identity.msg_user_id}:${currentDeviceId}:${accessEpoch.current}`} currentUserId={String(identity.msg_user_id)} currentDeviceId={currentDeviceId} getCurrentIdentity={() => mounted.current && !accessBlocked ? identityRef.current : null} onClose={() => setNewConversation(false)} onCreated={async (id,assertCurrent,retireOriginal) => { assertCurrent(); const rows = await loadThreads({ preferId:id, assertCurrent }); assertCurrent(); if (!rows.some(row => row.id === id)) throw Object.assign(new Error('Conversation is not in the current list.'), {code:'conversation_not_visible'}); if (retireOriginal) { if (!rows.some(row => row.id === id && row.type === 'group')) throw new Error('confirmed group is not currently available'); await retireOriginal(); assertCurrent(); } selectThread(id); setNewConversation(false); }} />}
+    {newConversation && identity?.msg_user_id && <NewConversation key={`${identity.msg_user_id}:${currentDeviceId}:${accessEpoch.current}`} currentUserId={String(identity.msg_user_id)} currentDeviceId={currentDeviceId} getCurrentIdentity={() => mounted.current && !accessBlocked ? identityRef.current : null} onClose={() => setNewConversation(false)} onCreated={async (id,assertCurrent,retireOriginal) => { assertCurrent(); const rows = await loadThreads({ preferId:id, assertCurrent, confirmingDirectOpen:!retireOriginal }); assertCurrent(); if (!rows.some(row => row.id === id)) throw Object.assign(new Error('Conversation is not in the current list.'), {code:'conversation_not_visible'}); if (retireOriginal) { if (!rows.some(row => row.id === id && row.type === 'group')) throw new Error('confirmed group is not currently available'); await retireOriginal(); assertCurrent(); } selectThread(id); setNewConversation(false); }} />}
   </div>;
 }
 
