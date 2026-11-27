@@ -33,7 +33,7 @@ assert.doesNotMatch(script,/\/schedule-api|supabase\.co|service_role/i,'no legac
 assert.match(script,/window\.MemphisApprovedSchedule\.loadInitialEntry\(\{api,weekStart:requestedWeek,owner:schedulerPermissions\(\)\.management\}\)/,'snapshot is loaded through the current approved-source owner');
 assert.match(approved,/api\('\/static-weekly\/manager-snapshot\?week_start='\+encodeURIComponent\(weekStart\)\)/,'delegated owner must call the actual named-manager snapshot route');
 assert.match(approved,/if\(!owner\|\|error\.status!==409\|\|error\.code!=='23514'\|\|!refusedMessages\.has\(error\.message\)\)throw error/,'only exact unpublished-source failure can enter owner-only source selection');
-for(const route of ['/static-weekly/approved-choices','/static-weekly/day-changes/batch','/static-weekly/employees/departed','/static-weekly/employees/replacements','/static-weekly/rebuild-current-projection'])assert.ok(script.includes(route),route+' must be connected');
+for(const route of ['/static-weekly/approved-choices','/static-weekly/day-changes/batch','/static-weekly/rebuild-current-projection'])assert.ok(script.includes(route),route+' must be connected');
 for(const route of ['/static-weekly/approved-initial','/static-weekly/recurring-adaptation'])assert.ok(approved.includes(route),route+' must use approved source identity');
 assert.doesNotMatch(script,/\/static-weekly\/drafts\//,'new baseline publication must not fall back to optimizer drafts');
 assert.match(script,/validatePreview\(kind,result,input,snapshot\)/,'approved preview must be checked against current selection and snapshot');
@@ -57,7 +57,14 @@ assert.match(html,/id="rebuild-projection-btn"[\s\S]*?Regenerate Routes/,'explic
 assert.match(script,/rebuild_projection_btn\.hidden=!p\.routes\|\|!state\.snapshot\?\.current_publication/,'route control is available only on a published plan');
 assert.match(script,/function projectionNeedsRebuild\(s\)\{return s\.projection_status!=='current';\}/,'any unverified projection is withheld');
 assert.match(script,/function displayAssignments\(s\)\{if\(projectionNeedsRebuild\(s\)\)return\[\]/,'stale rows never masquerade as current assignments');
-assert.match(script,/body\.new_employee_name=replacementName/,'owner replacement uses atomic backend operation');
+for(const legacy of ['/static-weekly/employees/departed','/static-weekly/employees/replacements']){
+ assert.ok(dated.includes(legacy),'saved legacy operation must remain recognizable');
+ assert.ok(!script.includes(legacy),'current scheduler must not start a retired turnover command');
+}
+assert.match(dated,/if\(ownerPaths\.has\(r\.path\)\)throw Error\('The legacy turnover original is retained\. No request was resent/);
+assert.match(script,/vacancy_form\.addEventListener\('submit',event=>submitVacancy\(event\)/);
+assert.match(script,/await state\.actions\.runVacancy\(expected\.body,expected\.preview,vacancyBinding\(expected\)\)/);
+assert.match(dated,/path='\/static-weekly\/roster\/'\+binding\.slotId\+'\/vacate'/);
 assert.match(script,/async function refreshSnapshot/,'acceptance followed by coherent current readback');
 assert.match(script,/state\.actions\?\.acknowledge\(state\.snapshot\)/,'dated receipt is not cleared before readback');
 assert.match(read('schedule-weekly.css'),/\[hidden\]\{display:none!important\}/,'layout CSS cannot expose permission-hidden controls');

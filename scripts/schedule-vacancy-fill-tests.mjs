@@ -144,8 +144,14 @@ function staffingFillFixture({selected='2026-10-12',eligibility=null,lost=false,
 }
 {
  const hub=readFileSync(new URL('../start_page1.html',import.meta.url),'utf8'),page=readFileSync(new URL('../staffing-management.html',import.meta.url),'utf8');
- assert.match(hub,/<a id="staffing-link"[^>]*href="\.\/staffing-management\.html\?hub=manager"/);checks++;
- assert.match(page,/<script type="module" src="\.\/manager-staffing-runtime\.mjs\?v=20261125-r1"><\/script>/);checks++;
+ const tag=hub.match(/<a id="staffing-link"[^>]*>/)[0],links=readFileSync(new URL('../ops-hub.js',import.meta.url),'utf8');
+ assert.match(tag,/hidden/);assert.doesNotMatch(tag,/\bhref=/);
+ assert.match(links,/staffingUrl=new URL\('\.\/staffing-management\.html'/);
+ assert.match(links,/for\(const url of urls\)url\.searchParams\.set\('hub','manager'\)/);
+ assert.match(links,/els\.staffingLink\.href=staffingUrl\.toString\(\)/);
+ assert.match(links,/\[els\.staffingLink,staffingRead\]/);checks+=6;
+ const runtime=page.match(/<script type="module" src="([^"]*manager-staffing-runtime\.mjs(?:\?[^"]*)?)"><\/script>/)[1];
+ assert.equal(new URL(runtime,'https://fixture.invalid/').pathname,'/manager-staffing-runtime.mjs');checks++;
 }
 {
  const f=staffingFillFixture();try{

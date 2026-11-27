@@ -112,4 +112,34 @@ for(const [path,method,wanted] of [['/static-weekly/manual-activation/confirm','
  await f.run("api('/static-weekly/manual-activation/confirm',{method:'POST',body:'{}',signal:originalSignal})");
  check(captured,controller.signal,'existing caller signal is never replaced');await f.cleanup();
 }
+for(const change of ['expired','replacement','read withdrawn','token replaced','same manager']){
+ const f=fixture(),seenWhenRevealed=[];
+ let display='';
+ f.document.body={style:{get display(){return display;},set display(value){
+  if(display==='none'&&value!=='none')seenWhenRevealed.push(f.node('roster-list').children.length);
+  display=value;
+ }}};
+ f.node('roster-list').append('original private roster');
+ f.run("state.pending={state:'PREPARED',encoded:'original'};installScheduleSessionGuard();installScheduleAutoRefresh()");
+ f.storageMap.set('original-request','unchanged');
+ f.emit('window','pagehide',{persisted:true});
+ check(display,'none',change+' schedule concealed on pagehide');
+ if(change==='expired')f.session.expires_at='2001-01-01T00:00:00Z';
+ if(change==='replacement')f.session.manager_id='11000000-0000-4000-8000-000000000099';
+ if(change==='read withdrawn')f.session.permissions.read=false;
+ if(change==='token replaced')f.session.token='replacement-test-session';
+ f.emit('window','pageshow',{persisted:true});await turn();
+ const same=change==='same manager';
+ check(seenWhenRevealed,[same?1:0],change+' identity checked before cached rows become visible');
+ check(f.run('state.accessDenied'),!same,change+' session decision');
+ check([...f.timers.values()].filter(t=>t.delay===1000).length,same?1:0,change+' identity timer ownership');
+ if(same){
+  f.session.permissions.read=false;
+  await f.fire(1000);
+  check(f.node('roster-list').children.length,0,'restored guard withdraws rows after later permission change');
+ }
+ check(f.calls.length,0,change+' pending preview does not dispatch a read or write');
+ check(f.storageMap.get('original-request'),'unchanged',change+' saved original request preserved');
+ await f.cleanup();
+}
 console.log(JSON.stringify({status:'PASS_MANAGER_REFRESH_CURRENT_SOURCE',checks,limits:'Actual current page/API/actions permissions and publication reader; synthetic DOM/auth/transport/timers. No browser, live manager, SQL, phone or numeric delivery SLA proof.'}));
