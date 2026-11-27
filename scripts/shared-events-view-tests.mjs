@@ -11,6 +11,7 @@ const E='11111111-1111-4111-8111-111111111111',M='22222222-2222-4222-8222-222222
 function fixture({employee=false,reduced=false,noIdentity=false}={}){
  let now=Date.parse('2026-10-06T12:00:00Z'),id=0;const all=[],intervals=new Map(),timeouts=new Map(),frames=new Map(),storage=new Map(),calls=[],nav=[],writes=[];
  class N{constructor(tag='div'){this.tag=tag;this.children=[];this.dataset={};this.attrs={};this.listeners=new Map();this.textContent='';this.scrollTop=0;this.scrollHeight=1000;this.clientHeight=200;this.value='32';all.push(this);}
+  focus(){d.activeElement=this;}scrollIntoView(){this.scrolls=(this.scrolls||0)+1;}
   addEventListener(t,f){if(!this.listeners.has(t))this.listeners.set(t,new Set());this.listeners.get(t).add(f);}removeEventListener(t,f){this.listeners.get(t)?.delete(f);if(!this.listeners.get(t)?.size)this.listeners.delete(t);}
   emit(t,e={}){e.preventDefault??=()=>{};for(const f of [...(this.listeners.get(t)||[])])f(e);}setAttribute(k,v){this.attrs[k]=v;}append(...n){this.children.push(...n);}replaceChildren(...n){this.children=[...n];}querySelector(s){return s==='details'?this.children.find(n=>n.tag==='details'):null;}}
  const d=new N('document'),w=new N('window'),els={};for(const x of['shared-events-page','events-content','events-status','events-pause','events-speed','events-speed-control','events-back','events-fullscreen'])els[x]=new N();
@@ -82,6 +83,31 @@ test('cancellations and same-day ending move into shared history',async()=>{cons
 test('overnight event is not ended at midnight',async()=>{const f=fixture();f.payload.feed.rows[0].end_at='2026-10-07T07:00:00Z';f.setNow(Date.parse('2026-10-07T06:00:00Z'));f.setSession({role:'ops_manager',manager_id:M,credential_id:C,device_id:'manager-browser',token:'SYNTHETIC_TOKEN',expires_at:'2026-10-08T00:00:00Z'});await f.app.init();assert.equal(f.els['events-content'].children[0].tag,'article');f.finish();});
 test('unavailable is not empty',async()=>{const f=fixture();f.setCode(503);await f.app.init();assert.match(f.els['events-status'].textContent,/could not update/);assert.doesNotMatch(f.els['events-status'].textContent,/No upcoming/);f.finish();});
 test('valid employee snapshot survives transport loss',async()=>{const f=fixture({employee:true});await f.app.init();assert.equal(f.storage.size,1);f.setCode(0);await f.app.refresh();assert.match(f.els['events-status'].textContent,/saved information/);assert.match(f.text(f.els['events-content']),/Synthetic event/);f.finish();});
+test('employee event notice focuses its exact current or historical card only once',async()=>{
+ for(const history of [false,true]){
+  const f=fixture({employee:true});f.w.location.href='https://example.invalid/events.html?event_id='+M;
+  f.payload.feed.rows.push({...f.payload.feed.rows[0],id:M,name:'Selected second event',status:history?'CANCELLED':'SCHEDULED'});
+  await f.app.init();
+  assert.equal(f.d.activeElement.dataset.eventId,M);assert.equal(f.d.activeElement.tabIndex,-1);assert.equal(f.d.activeElement.scrolls,1);
+  if(history)assert.equal(f.els['events-content'].querySelector('details').open,true);
+  f.d.activeElement=f.els['events-back'];f.payload.feed.rows[0].revision++;await f.app.refresh();
+  assert.equal(f.d.activeElement,f.els['events-back']);assert.ok(f.calls.every(c=>c.options.method==='GET'));
+  f.finish();
+ }
+});
+test('missing employee notification target is identified without selecting another event',async()=>{
+ const f=fixture({employee:true});f.w.location.href='https://example.invalid/events.html?event_id='+M;
+ await f.app.init();assert.match(f.text(f.els['events-content']),/event in this notification is unavailable/i);assert.equal(f.d.activeElement,undefined);
+ f.finish();
+});
+test('an open offline board obeys the same 24-hour window as a freshly opened board',async()=>{
+ const f=fixture({employee:true});await f.app.init();f.setCode(0);f.w.emit('offline');
+ const start=Date.parse('2026-10-06T12:00:00Z');f.setNow(start+86400000);f.app.render();
+ assert.match(f.text(f.els['events-content']),/Synthetic event/);
+ f.setNow(start+86400001);f.app.render();
+ assert.equal(f.els['events-content'].children.length,0);assert.match(f.els['events-status'].textContent,/expired/);assert.equal(f.storage.size,1);
+ f.setCode(200);await f.app.refresh();assert.match(f.text(f.els['events-content']),/Synthetic event/);f.finish();
+});
 test('server revocation clears page and all active timers',async()=>{const f=fixture({employee:true});await f.app.init();f.setCode(401);await f.app.refresh();assert.equal(f.els['events-content'].children.length,0);assert.equal(f.intervals.size+f.frames.size,0);assert.match(f.els['events-status'].textContent,/Phone access could not be verified/);f.finish();});
 test('employee reassignment clears page immediately',async()=>{const f=fixture({employee:true});await f.app.init();f.patchProfile({employee_id:M});f.w.emit('memphis:custodial-security-state');assert.equal(f.els['events-content'].children.length,0);f.finish();});
 test('wrong response credential rejected',async()=>{const f=fixture({employee:true});f.payload.meta.credential_id=M;await f.app.init();assert.equal(f.els['events-content'].children.length,0);assert.equal(f.storage.size,0);f.finish();});

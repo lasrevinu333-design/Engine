@@ -92,6 +92,7 @@ function create({window:w=root,document:d=w.document,fetchImpl=(...a)=>w.fetch(.
  const listeners=[],listen=(target,type,fn,options)=>{target?.addEventListener?.(type,fn,options);listeners.push([target,type,fn,options]);};
  const motion=w.matchMedia?.('(prefers-reduced-motion: reduce)');
  let owner=null,active=false,closed=false,initializing=false,seq=0,controller=null,deadline=null,feed=null,stale=false,lastAttempt=-Infinity;
+ let observedAt=null,requestedEvent=null,focusedEvent=false;
  let poll=null,guard=null,frame=null,lastFrame=null,fingerprint='',lastMinute=null,paused=motion?.matches===true,hover=false,fsSeq=0;
  const read=()=>principal(w,now(),true);
  const message=(text,old=false)=>{status.textContent=text;page.dataset.stale=String(old);};
@@ -111,12 +112,18 @@ function create({window:w=root,document:d=w.document,fetchImpl=(...a)=>w.fetch(.
  function current(renewing=false){const p=read();if(same(owner,p))return true;if(renewing&&owner?.kind==='manager'&&!p)return true;deny();return false;}
  function render(force=false){
   if(!active||!owner||!current()||!feed)return;
+  if(stale&&owner.kind==='employee'&&!withinOfflineWindow(observedAt)){
+   feed=snapshot();
+   if(!feed){content.replaceChildren();fingerprint='';message('Saved events have expired. Reconnect to update the list.',true);return;}
+  }
   const v=data.events(feed.rows,now()),school=data.schools(feed.schools,now()),key=JSON.stringify({events:v,schools:school});if(!force&&key===fingerprint)return;
   fingerprint=key;const top=content.scrollTop,opened=content.querySelector('details')?.open===true;
-  const card=c=>{const a=node('article',null,'boardCard');a.dataset.state=c.state;a.dataset.eventId=c.id;a.dataset.revision=String(c.revision);
+  const restoreFocus=requestedEvent&&d.activeElement?.dataset?.eventId?.toLowerCase()===requestedEvent;
+  let target=null;
+  const card=c=>{const a=node('article',null,'boardCard');if(requestedEvent&&String(c.id).toLowerCase()===requestedEvent)target=a;a.dataset.state=c.state;a.dataset.eventId=c.id;a.dataset.revision=String(c.revision);
    a.append(node('span','Event','sourceTag'),node('h3',c.title));for(const line of c.lines)a.append(node('p',line));return a;};
   const nodes=v.cards.length?v.cards.map(card):[node('p','No upcoming events in the retrieved event records.','boardCard')];
-  if(v.history?.length){const h=node('details');h.open=opened;h.append(node('summary',`Event history · ${v.history.length} records (not active)`),...v.history.map(card));nodes.push(h);}
+  if(v.history?.length){const h=node('details');h.open=opened;h.append(node('summary',`Event history · ${v.history.length} records (not active)`),...v.history.map(card));if(requestedEvent&&v.history.some(c=>String(c.id).toLowerCase()===requestedEvent)&&(!focusedEvent||restoreFocus))h.open=true;nodes.push(h);}
   const section=node('section',null,'visitorLoadSection');section.dataset.section='visitor-load';
   section.append(node('h2','Visitor load / Group arrivals'),node('p',school.note,'boardNote'));
   const schoolCard=c=>{const a=node('article',null,'boardCard');a.dataset.state=c.state;a.dataset.schoolId=c.id;
@@ -124,14 +131,24 @@ function create({window:w=root,document:d=w.document,fetchImpl=(...a)=>w.fetch(.
   section.append(...(school.cards.length?school.cards.map(schoolCard):[node('p',feed.schools.state==='snapshot'?'No active visitor-load rows for today in this imported snapshot.':'Visitor-load information is unavailable.','boardCard')]));
   if(school.history?.length){const h=node('details');h.append(node('summary',`Visit history · ${school.history.length} records (not active)`),...school.history.map(schoolCard));section.append(h);}
   nodes.push(section);
+  if(requestedEvent&&!target)nodes.unshift(node('p','The event in this notification is unavailable in this list.','boardNote'));
   content.replaceChildren(...nodes);content.scrollTop=top;
+  if(target&&(!focusedEvent||restoreFocus)){
+   target.tabIndex=-1;target.focus?.({preventScroll:true});
+   if(!focusedEvent)target.scrollIntoView?.({block:'nearest'});
+   focusedEvent=true;
+  }
  }
- function feedMessage(){const t=new Intl.DateTimeFormat('en-US',{timeZone:data.ZONE,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(feed.generated_at));
+ function feedMessage(){if(!feed)return;const t=new Intl.DateTimeFormat('en-US',{timeZone:data.ZONE,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(feed.generated_at));
   message(`${stale?'Current connection unavailable — showing saved information':'Event records checked'} · ${t} Central. ${feed.mailbox_completeness_verified===true?'Outlook source checked.':'Outlook collection completeness is not verified.'}`,stale);}
+ function withinOfflineWindow(at){
+  const age=now()-at;
+  return Number.isFinite(at)&&age>=0&&age<=86400000;
+ }
  function snapshot(){if(owner?.kind!=='employee')return null;
-  try{const r=JSON.parse(w.localStorage.getItem('mz_employee_events_snapshot:'+owner.device)||'null'),age=now()-Date.parse(r?.saved_at);
-   if(r?.schema_version!=='shared-events-snapshot.v2'||!same(r.owner,owner)||!Number.isFinite(age)||age<0||age>86400000)return null;
-   return validate({ok:true,feed:r.feed});}catch{return null;}}
+  try{const r=JSON.parse(w.localStorage.getItem('mz_employee_events_snapshot:'+owner.device)||'null'),savedAt=Date.parse(r?.saved_at);
+   if(r?.schema_version!=='shared-events-snapshot.v2'||!same(r.owner,owner)||!withinOfflineWindow(savedAt))return null;
+   const cached=validate({ok:true,feed:r.feed});observedAt=savedAt;return cached;}catch{return null;}}
  function checkResponseIdentity(meta,p){
   if(p.kind==='manager')return meta?.manager_id===p.manager&&meta?.credential_id===p.credential;
   return String(meta?.canonical_device_id||'').toUpperCase()===p.device&&String(meta?.employee_id||'').toLowerCase()===p.employee
@@ -139,7 +156,7 @@ function create({window:w=root,document:d=w.document,fetchImpl=(...a)=>w.fetch(.
    &&(p.assignment_epoch===null||p.assignment_epoch===meta.assignment_epoch)
    &&(p.credential_id===null||p.credential_id===meta.credential_id);
  }
- async function save(next,p){if(p.kind!=='employee')return true;
+ async function save(next,p,receivedAt){if(p.kind!=='employee')return true;
   try{
    // Generation fences this one save, not the persistent employee cache key.
    // Capture owner/methods/raw bytes BEFORE any protected FIFO await.
@@ -149,7 +166,7 @@ function create({window:w=root,document:d=w.document,fetchImpl=(...a)=>w.fetch(.
     ||typeof identityReader!=='function'||typeof profileReader!=='function'||typeof matcher!=='function')throw Error('events_save_unavailable');
    const generation=reader.call(security)?.generation,key='mz_employee_events_snapshot:'+p.device,raw=w.localStorage.getItem(key),attempt=seq;
    if(!Number.isSafeInteger(generation)||generation<1||(raw!==null&&typeof raw!=='string'))throw Error('events_save_unavailable');
-   const value=JSON.stringify({schema_version:'shared-events-snapshot.v2',owner:p,saved_at:new Date(now()).toISOString(),feed:next});
+   const value=JSON.stringify({schema_version:'shared-events-snapshot.v2',owner:p,saved_at:new Date(receivedAt).toISOString(),feed:next});
    const requireOriginal=expected=>{
     if(!active||closed||seq!==attempt||!same(owner,p)||!isNative(w)
      ||w.MemphisCustodialSecurity!==security||w.MemphisMobile!==mobile||security.native!==true
@@ -203,8 +220,8 @@ function create({window:w=root,document:d=w.document,fetchImpl=(...a)=>w.fetch(.
    if(!r.ok)throw Error('events_unavailable');const payload=await r.json();
    if(!valid())return false;
    const next=validate(payload);if(!checkResponseIdentity(payload.meta,p)){deny();return false;}
-   const saved=await save(next,p);if(!valid())return false;
-   feed=next;stale=false;render();feedMessage();if(!saved)message(status.textContent+' Offline saving failed.');return true;
+   const receivedAt=now(),saved=await save(next,p,receivedAt);if(!valid())return false;
+   observedAt=receivedAt;feed=next;stale=false;render();feedMessage();if(!saved)message(status.textContent+' Offline saving failed.');return true;
   }catch(error){
    if(!active||closed||seq!==attempt||!current(true))return false;
    if([401,403].includes(error?.status)){deny();return false;}
@@ -223,6 +240,8 @@ function create({window:w=root,document:d=w.document,fetchImpl=(...a)=>w.fetch(.
   try{if(isNative(w))await(w.MemphisMobile?.ready||w.MemphisCustodialSecurity?.ready);
    else await w.MemphisAuth?.requireOpsManagerSession?.({interactive:false,redirect:false});
    if(closed||seq!==attempt)return false;const p=read();if(!p||(owner&&!same(owner,p))){deny();return false;}
+   const linked=p.kind==='employee'?new URL(w.location.href).searchParams.get('event_id'):null;
+   requestedEvent=linked?.toLowerCase()||null;
    owner=p;active=true;page.dataset.denied='false';d.body.dataset.memphisContext=p.kind;
    presentation();pauseLabel();
    poll=w.setInterval(()=>void refresh(),30000);guard=w.setInterval(()=>{
