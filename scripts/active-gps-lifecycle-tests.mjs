@@ -106,6 +106,7 @@ await test('a reopened cached fix and its refinements keep the first queued meas
   assert.equal(attempts[0].payload.p_latitude,original.latitude);
   assert.match(attempts[0].client_id,/^gps:[0-9a-f-]+:[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   assert.equal(await run(original,time+1),'queued');
+  assert.equal(await run({...original,latitude:35.151},time),'duplicate_capture');
   s.setItem('session:'+SESSION_A,JSON.stringify({...row(),offline_authority_assignment_epoch:4}));
   assert.equal(await run(original,time+1),'queued');
   assert.equal(new Set(attempts.map(a=>a.client_id)).size,3);

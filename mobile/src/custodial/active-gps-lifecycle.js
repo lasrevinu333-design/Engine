@@ -72,7 +72,7 @@ function normalizedPosition(position) {
   const longitude = coords.longitude;
   const accuracyRaw = coords.accuracy ?? position?.accuracy_m;
   const accuracy = accuracyRaw == null || String(accuracyRaw).trim() === '' ? null : Number(accuracyRaw);
-  const timestamp = Number(position?.timestamp);
+  const timestamp = Math.trunc(Number(position?.timestamp));
   if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) return null;
   if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) return null;
   if (accuracy != null && (!Number.isFinite(accuracy) || accuracy < 0)) return null;
@@ -158,26 +158,26 @@ export function createActiveGpsLifecycle({
         onStatus({ state: 'gps_future_clock', sessionId: requested.clientSessionId });
         return Object.freeze({ state: 'gps_future_clock' });
       }
-      // A corrected phone clock must not let a previously accepted, now-future
-      // watermark suppress every fresh capture. Keep the original queued event;
-      // replace the local watermark only after this new durable enqueue succeeds.
-      const watermarkInCurrentClock = lastObservedAt <= nowMs + FUTURE_TOLERANCE_MS;
-      if (lastSessionId === requested.clientSessionId && watermarkInCurrentClock && sample.timestamp <= lastObservedAt) {
-        return Object.freeze({ state: 'duplicate_capture' });
-      }
       const observedAt = new Date(sample.timestamp).toISOString();
-      const [captureKey, fixId] = await Promise.all([
-        fixIdentity(requested, observedAt),
+      const [scopeId, fixId] = await Promise.all([
+        fixIdentity(requested, null),
         fixIdentity(requested, observedAt, [sample.latitude, sample.longitude, sample.accuracy]),
       ]);
       // Serialize selection across employee documents. The only extra retained
-      // value is an opaque identity for the last durably queued observation.
+      // value is a scoped timestamp. It contains no coordinates or accuracy.
       return withCaptureLock(async () => {
         if (disposed) return Object.freeze({ state: 'disposed' });
         if (JSON.stringify(current().session) !== JSON.stringify(requested)) {
           return Object.freeze({ state: 'session_changed' });
         }
-        if (storage.getItem(LAST_QUEUED_FIX) === captureKey) {
+        const stored = storage.getItem(LAST_QUEUED_FIX);
+        let previous;
+        try { previous = JSON.parse(stored); } catch { /* Old cache formats carry no usable watermark. */ }
+        // A cached position can predate the latest one even after a page
+        // restart. A clock correction still admits new work if the watermark
+        // is outside the existing future tolerance.
+        if (previous?.scopeId === scopeId && Number.isSafeInteger(previous.timestamp)
+            && previous.timestamp <= nowMs + FUTURE_TOLERANCE_MS && sample.timestamp <= previous.timestamp) {
           return Object.freeze({ state: 'duplicate_capture' });
         }
         const eventId = `gps:${requested.clientSessionId}:${fixId}`;
@@ -197,7 +197,7 @@ export function createActiveGpsLifecycle({
         // still matches the first row by authority, session and observation
         // time. Distinct measurement bytes also have distinct operation IDs.
         await writeCheckpoint(() => {
-          if (JSON.stringify(current().session) === JSON.stringify(requested)) storage.setItem(LAST_QUEUED_FIX, captureKey);
+          if (JSON.stringify(current().session) === JSON.stringify(requested)) storage.setItem(LAST_QUEUED_FIX, JSON.stringify({scopeId, timestamp:sample.timestamp}));
         });
         lastSessionId = requested.clientSessionId;
         lastObservedAt = sample.timestamp;
