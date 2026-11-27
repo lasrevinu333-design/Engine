@@ -577,7 +577,7 @@
     state.activeAudioAlert = alert;
     const sequence = (async()=>{
       if (alert.boundReceiptAction?.beginAudio && !await alert.boundReceiptAction.beginAudio()) return false;
-      if (!alertCurrent(alert)) return false;
+      if (state.activeAudioAlert !== alert || !alertCurrent(alert)) return false;
       const continuation=alert.beginLunchAudio?.();
       if(alert.beginLunchAudio&&(!continuation||!continuation.isCurrent()))return false;
       if(continuation)lunchAudioContinuations.set(alert,continuation);
@@ -605,7 +605,7 @@
     if(alert.boundReceiptAction.playAudio!==true)return;
     state.activeAudioAlert=alert;
     const sequence=(async()=>{
-      if(!await alert.boundReceiptAction.beginAudio()||!alertCurrent(alert))return false;
+      if(!await alert.boundReceiptAction.beginAudio()||state.activeAudioAlert!==alert||!alertCurrent(alert))return false;
       // Exact native audio admission is not permission to wake the display.
       // Keep its current sleep state; manual wake must not replay this episode.
       try{window.fully?.vibrate?.(650);}catch{}
@@ -1039,7 +1039,7 @@
       await new Promise((resolve) => window.setTimeout(resolve, CONFIG.ALERT_OPEN_GRACE_MS));
       return;
     }
-    await Promise.resolve(active).catch(() => null);
+    if (await Promise.resolve(active).catch(() => false) !== true) return;
     await new Promise((resolve) => window.setTimeout(resolve, CONFIG.ALERT_POST_SPEECH_DELAY_MS));
   }
 
@@ -1174,6 +1174,7 @@
     backdrop.querySelector('.mz-reminder-dismiss').textContent = safeText(alert.dismissLabel, 'Dismiss');
 
     let providerOpening=false,providerDismissing=false,providerAcknowledging=false,providerAcknowledge=null;
+    let canStopForOpen = false;
     function recipientCurrent() {
       try { return alertCurrent(alert) && (alert.boundReceiptAction || writerAuthority?.current() === true
         && alert.id === writerAlertId && JSON.stringify(alert.linkedIds || []) === writerLinkedIds); }
@@ -1196,7 +1197,7 @@
       backdrop.setAttribute('data-native-freshness',observed.freshness);
       const busy=providerOpening||providerDismissing||providerAcknowledging;
       backdrop.querySelector('.mz-reminder-open').disabled=busy||!(observed.freshness==='CURRENT'||observed.navigation_pending);
-      backdrop.querySelector('.mz-reminder-dismiss').disabled=busy;
+      backdrop.querySelector('.mz-reminder-dismiss').disabled=busy && !canStopForOpen;
       if(providerAcknowledge)providerAcknowledge.disabled=busy||observed.freshness!=='CURRENT';
     }
 
@@ -1234,7 +1235,16 @@
         return;
       }
       const destination = alert.openUrl || buildMessagesUrl();
+      // This open is already acknowledged. Let the recipient interrupt an
+      // unresponsive audio callback without sending a second receipt.
+      if (state.activeAudioAlert === alert && state.activeSequencePromise) {
+        canStopForOpen = true;
+        dismissButton.textContent = 'Stop reminder and open';
+        dismissButton.disabled = false;
+      }
       await waitForActiveAlertSpeech();
+      canStopForOpen = false;
+      dismissButton.disabled = true;
       if(state.activeAlert!==alert)return;
       if(alert.boundReceiptAction?.providerMirror===true&&await alert.boundReceiptAction.recheck()!==true){
         if(state.activeAlert===alert)closeActiveAlert({stopSpeech:true});return;
@@ -1253,6 +1263,12 @@
       const openButton=backdrop.querySelector('.mz-reminder-open');
       const dismissButton=backdrop.querySelector('.mz-reminder-dismiss');
       if(dismissButton?.disabled)return;
+      if (canStopForOpen) {
+        canStopForOpen = false;
+        dismissButton.disabled = true;
+        stopAlertAudio(alert);
+        return;
+      }
       providerDismissing=true;
       if(openButton)openButton.disabled=true;
       if(dismissButton)dismissButton.disabled=true;

@@ -130,6 +130,23 @@ async function finishOriginalAudio(r,offset=0){
  assert.equal(r.browser.tones.length,offset+2,'no third cycle or renewed audio claim');
 }
 function mirrorAction(){const actions=[];const fn=async kind=>{actions.push(kind);return true;};Object.assign(fn,{providerMirror:true,isCurrent:()=>true,playAudio:true,beginAudio:async()=>true,finishAudio:async()=>true,presentationState:()=>({freshness:'CURRENT'}),onRetire(){},onOpen(){},onState(){},retire(){},recheck:async()=>true});return {fn,actions};}
+for (const missing of ['tone','speech']) await check('accepted Open stays recoverable without '+missing+' completion',async()=>{
+ const {authority:a}=make();await a.observe(schedule());const r=await renderer(a,{native:true}),m=mirrorAction();
+ const audio=[];m.fn.finishAudio=async complete=>{audio.push(complete);return true;};
+ const kind=missing==='tone'?'event':'message',field=kind==='event'?'event_id':'thread_id',source=id(97);
+ const route=(kind==='event'?'events':'messages')+'.html?hub=employee&'+field+'='+source;
+ const payload={schema:'custodial.native-'+kind+'-payload.v1',notification_key:'synthetic-'+kind,
+  notification_type:kind,kind:'employee_'+kind,[field]:source,route};
+ assert.equal(r.show(event(payload),m.fn),true);await turn();
+ if(missing==='speech'){r.browser.tones[0].onended();await turn();r.browser.runTimer(900);await turn();assert.equal(r.browser.utterances.length,1);}
+ const open=r.browser.card.querySelector('.mz-reminder-open'),stop=r.browser.card.querySelector('.mz-reminder-dismiss');
+ const pending=open.click();await turn();assert.deepEqual(m.actions,['opened']);assert.equal(stop.disabled,false);
+ assert.equal(stop.textContent,'Stop reminder and open');assert.equal(r.browser.active,true);assert.deepEqual(audio,[]);
+ await stop.click();await turn();await pending;
+ assert.deepEqual(m.actions,['opened']);assert.deepEqual(audio,[false]);assert.equal(r.browser.active,false);
+ assert.equal(r.browser.state.activeAudioAlert,null);assert.equal(r.browser.state.activeSequencePromise,null);
+ assert.equal(r.browser.href,new URL(route,"https://localhost/").href);
+});
 await check('actual presenter/renderer old popup/audio retires without receipt action; next cycle renders',async()=>{
  const {authority:a}=make();await a.observe(schedule());const r=await renderer(a);assert.equal(await r.presenter.accept(event(data())),true);await turn();
  assert.equal(r.browser.active,true);assert.equal(r.browser.tones.length,1);assert.equal(r.browser.tones[0].paused,false);
@@ -316,6 +333,11 @@ await check('READ original-retained-map-counterexample',async()=>{
  const f=await acceptedReadFixture(),read=f.context.read();f.release({meta:{accepted_location_sessions:[acceptedReadSession]}});assert.equal(await read,true);
  f.advance();f.advance();assert.equal(f.a.isLocationReminderRetired(data(),scope),false,'changed actual owner rejects previous-generation retirement');
 });
+async function awaitFixtureDispatch(fixture, count) {
+ const deadline=performance.now()+3000;
+ while(fixture.sent.length<count && performance.now()<deadline) await new Promise(done=>setTimeout(done,5));
+ assert.equal(fixture.sent.length,count,'synthetic authenticated request dispatched');
+}
 async function nativeAcceptedReadFixture({assertDispatchUnlocked=true}={}){
  const {getCustodialBridgeSecurityRuntime}=await import('../mobile/src/custodial/security-runtime.js');
  const {createRawStorageAdapter}=await import('../mobile/src/custodial/storage-firewall.js');
@@ -359,18 +381,13 @@ await check('READ native-current-schedule-replacement',async()=>{
  // than asserting native-port lock timing. Historical members keep their
  // original dispatch-unlocked assertion; this member proves only read-owner
  // replacement/FIFO completion and terminal cleanup, not native network locks.
- const f=await nativeAcceptedReadFixture({assertDispatchUnlocked:false}),failures=[],ownedRequest=f.context.requestEnvelope;
- f.context.requestEnvelope=async(...args)=>{try{return await ownedRequest(...args);}catch(error){failures.push({code:error?.code,message:error?.message});throw error;}};
+ const f=await nativeAcceptedReadFixture({assertDispatchUnlocked:false});
  const first=f.context.read();
- for(let i=0;i<30&&f.sent.length<1;i++)await turn();
- if(!f.sent.length){const h=f.store.getStatus();console.error(JSON.stringify({case:'NEW_NATIVE_REPLACEMENT_PREREQUISITE',failures,
-   ready:h.ready,available:h.available,quarantined:h.quarantined,generation:h.generation,
-   identityMatches:vm.runInContext('currentPrincipalIdentity()',f.context)===scope,originalResult:await first}));}
- assert.equal(f.sent.length,1);
+ await awaitFixtureDispatch(f,1);
  const originalReply=f.release;
  assert.equal(await f.a.observe(schedule(11)),true,'new admitted schedule observation must be current first');
  const replacement=f.context.read();
- for(let i=0;i<30&&f.sent.length<2;i++)await turn();assert.equal(f.sent.length,2,'current schedule must acquire its own authenticated FIFO read');
+ await awaitFixtureDispatch(f,2);assert.equal(f.sent.length,2,'current schedule must acquire its own authenticated FIFO read');
  const currentReply=f.release;
  assert.notEqual(originalReply,currentReply);assert.equal(f.sent[1].generation,f.store.getGeneration());
  originalReply([]);assert.equal(await first,false,'old authenticated read remains stale after schedule replacement');
@@ -406,7 +423,7 @@ await check('READ native-current-accepted-start-retirement',async()=>{
  assert.ok(start>=0&&end>start);
  vm.runInContext(source.slice(start,end)+';globalThis.reconcileAcceptedStart=reconcileScheduleNotifications;',f.context);
  const pending=f.context.reconcileAcceptedStart();
- for(let i=0;i<40&&!f.release;i++)await turn();assert.equal(f.sent.length,1);
+ await awaitFixtureDispatch(f,1);assert.equal(f.sent.length,1);
  f.release([{...acceptedReadSession,schedule_authority_revision:'11'}]);
  assert.equal(await pending,false,'Skipped native cleanup is not a native cancellation ACK');
  await turn();f.settled();
@@ -422,7 +439,7 @@ await check('READ native-current-accepted-start-retirement',async()=>{
 });
 await check('READ native-original-dispatch',async()=>{
  const f=await nativeAcceptedReadFixture(),generation=f.store.getGeneration(),work=f.context.read();
- for(let i=0;i<30&&!f.release;i++)await turn();assert.equal(f.sent.length,1);assert.equal(f.sent[0].generation,generation);
+ await awaitFixtureDispatch(f,1);assert.equal(f.sent.length,1);assert.equal(f.sent[0].generation,generation);
  f.release();assert.equal(await work,true);assert.equal(f.a.isLocationReminderRetired(data(),scope),true);f.settled();
 });
 await check('READ native-before-dispatch-generation',async()=>{
@@ -434,7 +451,7 @@ await check('READ native-before-dispatch-generation',async()=>{
 });
 await check('READ native-await-aba',async()=>{
  const f=await nativeAcceptedReadFixture(),generation=f.store.getGeneration(),work=f.context.read();
- for(let i=0;i<30&&!f.release;i++)await turn();assert.equal(f.sent.length,1);
+ await awaitFixtureDispatch(f,1);assert.equal(f.sent.length,1);
  await f.actor({...principal,employee_id:id(90),credential_id:id(91),assignment_epoch:8});await f.actor(principal);
  assert.ok(f.store.getGeneration()>generation);assert.equal(principalIdentity(f.store.getStatus().principal),scope);
  f.release();assert.equal(await work,false);assert.equal(f.a.isLocationReminderRetired(data(),scope),false);f.settled();
