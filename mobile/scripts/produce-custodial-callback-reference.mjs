@@ -6,12 +6,11 @@ import {dirname,join,resolve,relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {assertReviewedForwardBuild,loadReviewedForwardBuild,parseForwardBuildArguments,resolveBuildNumber} from './configure-native-release.mjs';
+import {verifyCustodialCallbackReferenceInputs} from './custodial-callback-reference-admission.mjs';
 import {readCustodialBuildScope} from './custodial-new-producer-scope-policy.mjs';
 import {resolveCustodialAndroidTools,parseApksignerVerification,parseAaptBadgingPackage} from './verify-custodial-android-release.mjs';
 import {parseDeterministicJson} from './custodial-capacitor-runtime-policy.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
-const POLICY_SHA='a3ecf7e0828942c75460586de5156e72980c24cc5c23bd4597a05f52edeeedc2';
-const BOUNDARY_SHA='55e49c6d0003592daf05e405b5eaf4ce4921207dfdabc30bb686f89cc71f514a';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 function die(x){throw new Error('Callback reference producer: '+x);}
 function same(a,b){return JSON.stringify(a)===JSON.stringify(b);}
@@ -37,9 +36,8 @@ const flags=parseForwardBuildArguments(process.argv.slice(2));const number=resol
 const forward=await loadReviewedForwardBuild(flags,{buildNumber:number,repositoryDirectory:root});
 const descriptor=assertReviewedForwardBuild(forward,{buildNumber:number,sourceCommit:process.env.CM_COMMIT,sourceRef:'refs/heads/'+process.env.CM_BRANCH});
 if(process.env.CM_WORKFLOW_ID!=='custodial-callback-reference'||!/^[a-f0-9]{24}$/.test(process.env.CM_BUILD_ID??''))die('provider role');
-const policy=json(join(root,'mobile/release-policies/custodial-callback-reference.json'),POLICY_SHA);
-const authority=json(join(root,'mobile/release-policies/custodial-callback-reference-source.json'),BOUNDARY_SHA);
-for(const e of policy.locked_inputs){if(read(join(root,e.path),16*1024*1024,e.sha256).length!==e.bytes)die('locked compilation input');}
+const {policy,boundary:authority,policySha256:POLICY_SHA,boundarySha256:BOUNDARY_SHA} =
+  verifyCustodialCallbackReferenceInputs(descriptor.source);
 const scope=readCustodialBuildScope(join(root,'mobile'));
 const work=join(root,'build','callback-reference-private-'+randomBytes(16).toString('hex'));mkdirSync(work,{mode:0o700});
 const sources=join(work,'sources');mkdirSync(sources,{mode:0o700});
@@ -54,7 +52,7 @@ if(relative(root,cache)===''||!relative(root,cache).startsWith('..'))die('cache 
 const args=['--no-daemon','--dependency-verification','strict','assembleRelease','--no-build-cache','--rerun-tasks'];
 run(join(root,'mobile/android/gradlew'),['--init-script',initPath,...args],{cwd:join(root,'mobile/android'),timeout:55*60*1000,maxBuffer:16*1024*1024,env:{...process.env,GRADLE_USER_HOME:cache}});
 checkFiles(authority,sources);read(initPath,1048576,hash(Buffer.from(init)));
-for(const e of policy.locked_inputs)read(join(root,e.path),16*1024*1024,e.sha256);
+verifyCustodialCallbackReferenceInputs(descriptor.source);
 const apkPath=join(work,'projects/_app/outputs/apk/release/app-release.apk');const apk=read(apkPath,250*1024*1024);
 const tools=resolveCustodialAndroidTools(join(process.env.ANDROID_SDK_ROOT??'','build-tools/35.0.1'));
 const signature=run(tools.apksigner,['verify','--verbose','--print-certs',apkPath],{timeout:180000,maxBuffer:1048576});

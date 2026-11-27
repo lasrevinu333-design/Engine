@@ -1934,7 +1934,7 @@
           "$ref": "#/$defs/sha256"
         },
         "reference_policy_sha256": {
-          "const": "a3ecf7e0828942c75460586de5156e72980c24cc5c23bd4597a05f52edeeedc2"
+          "$ref": "#/$defs/sha256"
         },
         "source_boundary_sha256": {
           "const": "55e49c6d0003592daf05e405b5eaf4ce4921207dfdabc30bb686f89cc71f514a"
@@ -2146,7 +2146,179 @@
         "metadata_after_sha256": {
           "$ref": "#/$defs/sha256"
         }
-      }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "reference_policy_sha256": {
+              "const": "a3ecf7e0828942c75460586de5156e72980c24cc5c23bd4597a05f52edeeedc2"
+            },
+            "locked_inputs": {
+              "type": "array",
+              "minItems": 5,
+              "maxItems": 5,
+              "prefixItems": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "const": "package.json"
+                    },
+                    "sha256": {
+                      "const": "e7b309afb7671237e2bf807fc366412641da57c6eb7ea6eb2c19b2da65b426f5"
+                    },
+                    "bytes": {
+                      "const": 6263
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "const": "package-lock.json"
+                    },
+                    "sha256": {
+                      "const": "d6467002ee3c56a39d613176f86ddba7af0789a23afe47df4baf7916bb4d4aad"
+                    },
+                    "bytes": {
+                      "const": 155385
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "const": "mobile/scripts/custodial-android-toolchain-policy.mjs"
+                    },
+                    "sha256": {
+                      "const": "3c1dd2fef6c6b927b22b5672c9c26baf641014c972d8fc831586bb00826f4595"
+                    },
+                    "bytes": {
+                      "const": 4264
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "const": "mobile/native-locks/android/custodial/verification-metadata.xml"
+                    },
+                    "sha256": {
+                      "const": "287c945fdce44b2c01e68644629b39d1c1429ac56b40423a3d964d09eb503d0e"
+                    },
+                    "bytes": {
+                      "const": 200682
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "const": "mobile/plugins/custodial-native-vault/android/build.gradle"
+                    },
+                    "sha256": {
+                      "const": "189e720be97bd3e68ad6214d4eb202411b5ce599a3dc67146d2ffd7c78896938"
+                    },
+                    "bytes": {
+                      "const": 25435
+                    }
+                  }
+                }
+              ],
+              "items": false
+            }
+          }
+        },
+        {
+          "properties": {
+            "reference_policy_sha256": {
+              "const": "2164e4fabf3b45d09ace2f6d2d29b4a892a62b8785ff426e6dd18a8968191218"
+            },
+            "locked_inputs": {
+              "type": "array",
+              "minItems": 5,
+              "maxItems": 5,
+              "prefixItems": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "const": "package.json"
+                    },
+                    "sha256": {
+                      "const": "a0a69ddb0d2d754ba4dc8eb8e09c9e49228f8e4167b4b4471149409a77569bc7"
+                    },
+                    "bytes": {
+                      "const": 6801
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "const": "package-lock.json"
+                    },
+                    "sha256": {
+                      "const": "6d9ab3a980ac7feaa808a45e9e40ac104695e128e2833621f0d3b5f28eb12a89"
+                    },
+                    "bytes": {
+                      "const": 155809
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "const": "mobile/scripts/custodial-android-toolchain-policy.mjs"
+                    },
+                    "sha256": {
+                      "const": "3c1dd2fef6c6b927b22b5672c9c26baf641014c972d8fc831586bb00826f4595"
+                    },
+                    "bytes": {
+                      "const": 4264
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "const": "mobile/native-locks/android/custodial/verification-metadata.xml"
+                    },
+                    "sha256": {
+                      "const": "287c945fdce44b2c01e68644629b39d1c1429ac56b40423a3d964d09eb503d0e"
+                    },
+                    "bytes": {
+                      "const": 200682
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "const": "mobile/plugins/custodial-native-vault/android/build.gradle"
+                    },
+                    "sha256": {
+                      "const": "91c45c7a4f7440a9fb44a2f6a6886ba650cae5227d25acd5ee9ae9852f2845ad"
+                    },
+                    "bytes": {
+                      "const": 26858
+                    }
+                  }
+                }
+              ],
+              "items": false
+            }
+          }
+        }
+      ]
     }
   }
 }

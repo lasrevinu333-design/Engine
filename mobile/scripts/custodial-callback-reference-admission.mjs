@@ -1,5 +1,7 @@
 // Evidence acquisition only. No release, installation, store or callback verdict is minted here.
 import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {join} from 'node:path';
 import {closeSync,constants,fstatSync,lstatSync,openSync,readSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {inflateRawSync} from 'node:zlib';
@@ -7,7 +9,8 @@ import {assertReviewedForwardBuild} from './configure-native-release.mjs';
 import {parseDeterministicJson} from './custodial-capacitor-runtime-policy.mjs';
 import {custodialAndroidToolchainPolicyForPlatform} from './custodial-android-toolchain-policy.mjs';
 
-const POLICY_SHA='a3ecf7e0828942c75460586de5156e72980c24cc5c23bd4597a05f52edeeedc2';
+const POLICY_SHA='2164e4fabf3b45d09ace2f6d2d29b4a892a62b8785ff426e6dd18a8968191218';
+const repositoryRoot=fileURLToPath(new URL('../../',import.meta.url));
 const CONFIG_SHA='5518512605b7d9508d09a844aaf90fe9013115065cfd954469a95ca4048b91b9';
 const configPath=fileURLToPath(new URL('../release-policies/custodial-callback-reference-workflow.json',import.meta.url));
 const BOUNDARY_SHA='55e49c6d0003592daf05e405b5eaf4ce4921207dfdabc30bb686f89cc71f514a';
@@ -39,12 +42,26 @@ function sourceBytes(path,expected,max){
  }finally{closeSync(fd);}
  if(sha(out)!==expected)fail('Source hash');return out;
 }
-function governing(){
+// Source-only preflight. Both runtime callers first require a privately reviewed forward build.
+export function verifyCustodialCallbackReferenceInputs(source, root=repositoryRoot){
  const policy=parseDeterministicJson(sourceBytes(policyPath,POLICY_SHA,1024*1024),'Reference policy');
  const boundary=parseDeterministicJson(sourceBytes(boundaryPath,BOUNDARY_SHA,1024*1024),'Reference Source boundary');
- if(policy.source_boundary_sha256!==BOUNDARY_SHA||policy.evidence_only!==true||policy.installable!==false||policy.release_admission!==false)fail('reference-only policy');
+ if(policy.schema_version!==2||policy.kind!=='custodial.callback-reference-evidence-policy.v2'||policy.source_boundary_sha256!==BOUNDARY_SHA||policy.evidence_only!==true||policy.installable!==false||policy.release_admission!==false)fail('reference-only policy');
  const workflow=parseDeterministicJson(sourceBytes(configPath,CONFIG_SHA,1024*1024),'Expanded reference Source workflow');
- return {policy,boundary,workflow};
+ const git = args => execFileSync('git', ['--no-replace-objects', '-C', root, ...args], {
+   timeout:10000, maxBuffer:16*1024*1024, env:{...process.env, GIT_NO_LAZY_FETCH:'1'}
+ });
+ if (!source || !/^[0-9a-f]{40}$/.test(source.commit) || !/^[0-9a-f]{40}$/.test(source.tree)) fail('invalid selected Git source');
+ const [commit, tree] = git(['rev-parse','HEAD','HEAD^{tree}']).toString().trim().split('\n');
+ if (commit !== source.commit || tree !== source.tree) fail('selected Git commit/tree');
+ for (const input of policy.locked_inputs) {
+   const path = join(root,input.path);
+   const checkedOut = sourceBytes(path,input.sha256,16*1024*1024);
+   const committed = git(['cat-file','blob',source.commit+':'+input.path]);
+   if (checkedOut.length !== input.bytes || committed.length !== input.bytes ||
+       sha(committed) !== input.sha256) fail('locked compilation input: '+input.path);
+ }
+ return freeze({policy,boundary,workflow,policySha256:POLICY_SHA,boundarySha256:BOUNDARY_SHA});
 }
 function profile(value){if(!['full-system','cleaning-first-retained-continuity-v1'].includes(value))fail('Source scope profile');return value;}
 function assertRawUrlPathIsCanonical(raw, label) {
@@ -246,7 +263,7 @@ export function custodialCallbackReferenceDexEntries(ticket){
 export async function acquireCustodialCallbackReference({buildId,token,forwardBuild,profile:expectedProfile,policySha256,referencePolicyPath=policyPath,referencePolicySha256=POLICY_SHA}={}){
  if(typeof buildId!=='string'||!/^[a-f0-9]{24}$/.test(buildId)||typeof token!=='string'||token.length<16||token.length>2048||/\s/.test(token)||referencePolicyPath!==policyPath||referencePolicySha256!==POLICY_SHA||!HASH.test(policySha256))fail('acquisition input');profile(expectedProfile);
  const descriptor=assertReviewedForwardBuild(forwardBuild,{buildNumber:forwardBuild?.descriptor?.version_code});
- const {policy,boundary,workflow}=governing();
+ const {policy,boundary,workflow}=verifyCustodialCallbackReferenceInputs(descriptor.source);
  const first=await metadata(buildId,token,policy,descriptor,forwardBuild,workflow);
  const apk=await artifact(first.artifacts[0]),bundle=await artifact(first.artifacts[1]);
  const contents=zip(bundle,64*1024*1024),manifestBytes=contents.get('build/provenance/custodial-callback-reference.json');

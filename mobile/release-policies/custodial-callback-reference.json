@@ -1,6 +1,6 @@
 {
-  "schema_version": 1,
-  "kind": "custodial.callback-reference-evidence-policy.v1",
+  "schema_version": 2,
+  "kind": "custodial.callback-reference-evidence-policy.v2",
   "evidence_only": true,
   "installable": false,
   "release_admission": false,
@@ -23,13 +23,13 @@
   "locked_inputs": [
     {
       "path": "package.json",
-      "sha256": "e7b309afb7671237e2bf807fc366412641da57c6eb7ea6eb2c19b2da65b426f5",
-      "bytes": 6263
+      "sha256": "a0a69ddb0d2d754ba4dc8eb8e09c9e49228f8e4167b4b4471149409a77569bc7",
+      "bytes": 6801
     },
     {
       "path": "package-lock.json",
-      "sha256": "d6467002ee3c56a39d613176f86ddba7af0789a23afe47df4baf7916bb4d4aad",
-      "bytes": 155385
+      "sha256": "6d9ab3a980ac7feaa808a45e9e40ac104695e128e2833621f0d3b5f28eb12a89",
+      "bytes": 155809
     },
     {
       "path": "mobile/scripts/custodial-android-toolchain-policy.mjs",
@@ -43,13 +43,17 @@
     },
     {
       "path": "mobile/plugins/custodial-native-vault/android/build.gradle",
-      "sha256": "189e720be97bd3e68ad6214d4eb202411b5ce599a3dc67146d2ffd7c78896938",
-      "bytes": 25435
+      "sha256": "91c45c7a4f7440a9fb44a2f6a6886ba650cae5227d25acd5ee9ae9852f2845ad",
+      "bytes": 26858
     }
   ],
   "maximum_apk_bytes": 262144000,
   "maximum_manifest_bytes": 1048576,
   "source_commit_tree_version": "EXACT_EXISTING_PRIVATELY_REVIEWED_FORWARD_BUILD",
   "required_profile": "EXACT_CANDIDATE_SOURCE_SCOPE_PROFILE",
-  "reference_source": "full frozen pre-cleaning guarded Source roots, not installed56 or a second changed-Source APK"
+  "reference_source": "full frozen pre-cleaning guarded Source roots, not installed56 or a second changed-Source APK",
+  "input_qualification": {
+    "source_commit": "422d7ba872c4a77a58b8922ce8a7c84b546c0f93",
+    "predecessor_policy_sha256": "a3ecf7e0828942c75460586de5156e72980c24cc5c23bd4597a05f52edeeedc2"
+  }
 }
