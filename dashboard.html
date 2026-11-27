@@ -90,7 +90,7 @@
     const dashboardState={restrooms:[],exhibits:[],tickets:[],workAlerts:[],filter:'all'};
     const ticketJournal=window.MemphisTicketActions.createJournal({storage:window.localStorage,locks:window.navigator?.locks});
     let ticketActions=window.MemphisTicketActions.create({journal:ticketJournal});
-    let dashboardRefreshGeneration=0,dashboardPublicationBinding=null,dashboardAccessWithdrawn=false;
+    let dashboardRefreshGeneration=0,dashboardPublicationBinding=null,dashboardAccessWithdrawn=false,dashboardUpdateRequired=false;
     // Local publication fences only. The normal auth/controller still supplies
     // credentials and verifies each request; this page never grants permissions.
     function dashboardSessionFacts(session){ return JSON.stringify([session.role,session.manager_id,session.credential_id,session.device_id,session.token,session.expires_at,session.access_level,session.read_only,session.roles,Object.entries(session.permissions||{}).sort(([a],[b])=>a.localeCompare(b))]); }
@@ -99,13 +99,13 @@
       return {session,facts:dashboardSessionFacts(session)};
     }
     function matchesDashboardBinding(binding){ const current=captureDashboardBinding(); return !!current&&current.session===binding?.session&&current.facts===binding.facts; }
-    function withdrawDashboardAccess(){ dashboardRefreshGeneration++;dashboardPublicationBinding=null;dashboardAccessWithdrawn=true;ticketActions.clear();
+    function withdrawDashboardAccess(message='Dashboard access changed. Refresh with your current manager session.'){ dashboardRefreshGeneration++;dashboardPublicationBinding=null;dashboardAccessWithdrawn=true;ticketActions.clear();
       dashboardState.restrooms=[];dashboardState.exhibits=[];dashboardState.tickets=[];dashboardState.workAlerts=[];
-      for(const wrap of [els.restroomWrap,els.exhibitWrap,els.ticketsWrap]) wrap.innerHTML='<div class="empty">Dashboard access changed. Refresh with your current manager session.</div>';
+      for(const wrap of [els.restroomWrap,els.exhibitWrap,els.ticketsWrap]) wrap.innerHTML=`<div class="empty">${escapeHtml(message)}</div>`;
       els.tiles.innerHTML='';els.mobileStatus.textContent='Dashboard access unavailable';renderAttendanceBox(null);
       document.getElementById('ticket-recovery')?.replaceChildren();
       const dialog=document.getElementById('ticket-close-dialog');if(dialog.open){dialog.returnValue='';dialog.close();}
-      els.refreshStatus.textContent='Dashboard access changed. Refresh with your current manager session.';
+      els.refreshStatus.textContent=message;
     }
     function currentDashboardRefresh(context){ if(context.attempt!==dashboardRefreshGeneration) return false; if(!matchesDashboardBinding(context.binding)){withdrawDashboardAccess();return false;}return true; }
     function currentDashboardPublication(){ if(dashboardPublicationBinding&&!matchesDashboardBinding(dashboardPublicationBinding)) withdrawDashboardAccess(); return !dashboardAccessWithdrawn; }
@@ -120,9 +120,20 @@
     function updateClock(){ const now=new Date(); els.currentClock.textContent=now.toLocaleTimeString([], { hour:"numeric", minute:"2-digit" }); els.currentDate.textContent=now.toLocaleDateString([], { weekday:"short", month:"short", day:"numeric", year:"numeric" }); }
     function startClock(){ updateClock(); setInterval(updateClock,1000); setInterval(refreshGpsFreshness,5000); }
     async function ensureFreshClientBuild(){ const url=new URL(window.location.href); const currentBuild=url.searchParams.get("build")||""; const targetBuild=CONFIG.APP_VERSION; if(currentBuild===targetBuild){ sessionStorage.setItem(BUILD_REFRESH_KEY,`build:${targetBuild}`); return false; } const token=`build:${targetBuild}`; if(sessionStorage.getItem(BUILD_REFRESH_KEY)===token) return false; sessionStorage.setItem(BUILD_REFRESH_KEY, token); window.location.replace(urlWithParam("build", targetBuild)); return true; }
-    async function verifyBackendCompatibility(){ try{ const response=await fetch(CONFIG.VERSION_URL,{cache:"no-store"}); const payload=await response.json().catch(()=>null); const backendVersion=String((payload&&payload.version)||"").trim(); const backendContract=String((payload&&payload.contracts&&payload.contracts.dashboard)||"").trim(); setBuildStamp(CONFIG.APP_VERSION, backendVersion||""); if(backendContract&&backendContract!==CONFIG.REQUIRED_DASHBOARD_CONTRACT_VERSION){ els.refreshStatus.textContent="Dashboard update required. Reloading..."; window.location.replace(urlWithParam("build", CONFIG.APP_VERSION)); return true; } if(backendVersion){ const url=new URL(window.location.href); const currentBackend=url.searchParams.get("backend_version")||""; const token=`backend:${backendVersion}`; if(currentBackend!==backendVersion&&sessionStorage.getItem(BACKEND_REFRESH_KEY)!==token){ sessionStorage.setItem(BACKEND_REFRESH_KEY, token); url.searchParams.set("backend_version", backendVersion); url.searchParams.set("build", CONFIG.APP_VERSION); window.location.replace(url.toString()); return true; } sessionStorage.setItem(BACKEND_REFRESH_KEY, token); } }catch(error){ console.warn("Dashboard compatibility check failed", error); setBuildStamp(CONFIG.APP_VERSION); } return false; }
+    function requireDashboardUpdate(){
+      dashboardUpdateRequired=true;
+      const message="Dashboard update required. The server and this page use different dashboard versions.";
+      withdrawDashboardAccess(message);
+      els.mobileStatus.textContent=message;
+      const url=new URL(window.location.href);
+      if(url.searchParams.get("dashboard_contract_retry")===CONFIG.APP_VERSION)return;
+      url.searchParams.set("build",CONFIG.APP_VERSION);
+      url.searchParams.set("dashboard_contract_retry",CONFIG.APP_VERSION);
+      window.location.replace(url.toString());
+    }
+    async function verifyBackendCompatibility(){ try{ const response=await fetch(CONFIG.VERSION_URL,{cache:"no-store"}); const payload=await response.json().catch(()=>null); const backendVersion=String((payload&&payload.version)||"").trim(); const backendContract=String((payload&&payload.contracts&&payload.contracts.dashboard)||"").trim(); setBuildStamp(CONFIG.APP_VERSION, backendVersion||""); if(backendContract&&backendContract!==CONFIG.REQUIRED_DASHBOARD_CONTRACT_VERSION){ requireDashboardUpdate(); return true; } if(backendVersion){ const url=new URL(window.location.href); const currentBackend=url.searchParams.get("backend_version")||""; const token=`backend:${backendVersion}`; if(currentBackend!==backendVersion&&sessionStorage.getItem(BACKEND_REFRESH_KEY)!==token){ sessionStorage.setItem(BACKEND_REFRESH_KEY, token); url.searchParams.set("backend_version", backendVersion); url.searchParams.set("build", CONFIG.APP_VERSION); window.location.replace(url.toString()); return true; } sessionStorage.setItem(BACKEND_REFRESH_KEY, token); } }catch(error){ console.warn("Dashboard compatibility check failed", error); setBuildStamp(CONFIG.APP_VERSION); } return false; }
     async function fetchAttendance(context){ try{ const response=await fetch(CONFIG.ATTENDANCE_URL,{method:"GET",cache:"no-store"});if(!currentDashboardRefresh(context)) return null; const payload=await response.json().catch(()=>null);if(!currentDashboardRefresh(context)) return null; if(!response.ok||!payload||!payload.ok) return null; return payload.data||null; }catch{ return null; } }
-    async function refreshData(){ const context={attempt:++dashboardRefreshGeneration,binding:captureDashboardBinding()};if(!context.binding){withdrawDashboardAccess();return;}if(dashboardPublicationBinding&&!matchesDashboardBinding(dashboardPublicationBinding)){withdrawDashboardAccess();return;}
+    async function refreshData(){ if(dashboardUpdateRequired)return;const context={attempt:++dashboardRefreshGeneration,binding:captureDashboardBinding()};if(!context.binding){withdrawDashboardAccess();return;}if(dashboardPublicationBinding&&!matchesDashboardBinding(dashboardPublicationBinding)){withdrawDashboardAccess();return;}
       els.refreshStatus.textContent="Refreshing dashboard…";
       try{const session=await window.MemphisAuth.requireOpsManagerSession({interactive:false,redirect:false,throwOnFailure:true});if(!currentDashboardRefresh(context))return;if(session!==context.binding.session){withdrawDashboardAccess();return;}
         const authHeaders=await dashboardAuthHeaders(context.binding);if(!currentDashboardRefresh(context))return;
@@ -130,7 +141,7 @@
         if([401,403].includes(summaryResponse.status)){withdrawDashboardAccess();return;}
         const payload=await summaryResponse.json();if(!currentDashboardRefresh(context))return;
         if(!summaryResponse.ok||!payload||!payload.ok)throw Error((payload&&payload.error)||`HTTP ${summaryResponse.status}`);
-        const meta=payload.data?.meta;if(meta?.contracts?.dashboard&&meta.contracts.dashboard!==CONFIG.REQUIRED_DASHBOARD_CONTRACT_VERSION){els.refreshStatus.textContent="Dashboard contract changed. Reloading...";window.location.replace(urlWithParam("build",CONFIG.APP_VERSION));return;}
+        const meta=payload.data?.meta;if(meta?.contracts?.dashboard&&meta.contracts.dashboard!==CONFIG.REQUIRED_DASHBOARD_CONTRACT_VERSION){requireDashboardUpdate();return;}
         const restrooms=await enrichActiveRows(sortRows(Array.isArray(payload.data?.restrooms)?payload.data.restrooms:[]),context);if(!currentDashboardRefresh(context))return;
         const exhibits=await enrichActiveRows(sortRows(Array.isArray(payload.data?.exhibits)?payload.data.exhibits:[]),context);if(!currentDashboardRefresh(context))return;
         const tickets=Array.isArray(payload.data?.open_tickets)?payload.data.open_tickets:[],candidateActions=dashboardTicketActions(context.binding);let ticketAccessUnavailable=false;
@@ -144,7 +155,21 @@
     }
     async function enrichActiveRows(rows,context){ const copy=rows.map(row=>({...row}));await Promise.all(copy.map(async row=>{if(normalizeStatus(row)!=='in_progress'||!currentDashboardRefresh(context))return;try{const state=await fetchScanState(row.location_code,context);if(!currentDashboardRefresh(context))return;if(state&&(state.latest_session_status==='active'||state.suggested_action==='finish_session'||state.suggested_action==='blocked_location_active')){row.open_session_employee_name=state.latest_employee_name||row.open_session_employee_name;row.latest_completed_at_display='—';row.duration_display=runningDurationDisplay(state.started_at)||row.duration_display||'—';row.services_performed=[];}}catch{/* A missing enrichment never grants authority or publishes another refresh. */}}));return copy; }
     async function fetchScanState(locationCode,context){const headers=await dashboardAuthHeaders(context.binding);if(!currentDashboardRefresh(context))return null;const response=await fetch(CONFIG.SCAN_RPC_URL,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify({fn:'tool_get_location_scan_state',args:{p_location_code:locationCode,p_device_id:'dashboard-display'}})});if(!currentDashboardRefresh(context))return null;const payload=await response.json().catch(()=>null);if(!currentDashboardRefresh(context))return null;if(!response.ok||!payload?.ok)throw Error((payload&&payload.error)||`HTTP ${response.status}`);return payload.data; }
-    async function closeTicket(ticketId,button){if(!ticketId||!currentDashboardPublication()||!dashboardPublicationBinding)return;const binding=dashboardPublicationBinding,actions=ticketActions,reviewGeneration=dashboardRefreshGeneration;const choice=await chooseTicketOutcome();if(!matchesDashboardBinding(binding)){if(dashboardPublicationBinding===binding)withdrawDashboardAccess();return;}if(!choice||reviewGeneration!==dashboardRefreshGeneration||actions!==ticketActions)return;button.disabled=true;button.textContent='Closing…';
+    async function closeTicket(ticketId,button){
+      if(!ticketId||!currentDashboardPublication()||!dashboardPublicationBinding)return;
+      const binding=dashboardPublicationBinding;
+      const choice=await chooseTicketOutcome();
+      if(!matchesDashboardBinding(binding)){
+        if(dashboardPublicationBinding===binding)withdrawDashboardAccess();
+        return;
+      }
+      if(!choice)return;
+      const actions=ticketActions;
+      if(!dashboardPublicationBinding||!currentDashboardPublication()||actions.status(ticketId)?.can_close!==true){
+        els.refreshStatus.textContent="This ticket is no longer available to close. Your closure was not sent.";
+        return;
+      }
+      button.disabled=true;button.textContent='Closing…';
       // Invalidate pre-closure snapshots so they cannot resurrect the ticket.
       const context={attempt:++dashboardRefreshGeneration,binding};
       try{await actions.close(ticketId,choice);if(!currentDashboardRefresh(context))return;dashboardState.tickets=dashboardState.tickets.filter(r=>r.ticket_id!==ticketId);renderTiles({restrooms:dashboardState.restrooms,exhibits:dashboardState.exhibits,open_tickets:dashboardState.tickets});renderDashboardViews();wireCloseButtons();els.refreshStatus.textContent='Ticket closure verified.';}
