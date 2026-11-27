@@ -8,7 +8,7 @@ import android.os.Build;
 
 /** Exact persisted job adapter. Construction/scheduling is not wired until runtime admission. */
 final class AndroidProviderJobs implements NativeProviderJobSchedule.SystemJobs {
-    private static final Object LOCK = new Object();
+    static final Object LOCK = new Object();
     private final JobScheduler scheduler;
     private final ComponentName component;
     AndroidProviderJobs(Context context) {
@@ -16,10 +16,18 @@ final class AndroidProviderJobs implements NativeProviderJobSchedule.SystemJobs 
         component = new ComponentName(context.getApplicationContext(), NativeProviderJobSchedule.COMPONENT);
     }
     @Override public NativeProviderJobSchedule.Existing existing() {
-        if (scheduler == null) return NativeProviderJobSchedule.Existing.CONFLICT;
-        JobInfo info = scheduler.getPendingJob(NativeProviderJobSchedule.ID);
+        return existing(NativeProviderJobSchedule.ID);
+    }
+    NativeProviderJobSchedule.Existing existing(int id) {
+        if (scheduler == null || id != NativeProviderJobSchedule.ID && id != NativeProviderJobSchedule.MESSAGE_ARRIVAL_ID)
+            return NativeProviderJobSchedule.Existing.CONFLICT;
+        JobInfo info = scheduler.getPendingJob(id);
         if (info == null) return NativeProviderJobSchedule.Existing.ABSENT;
-        return exact(info) ? NativeProviderJobSchedule.Existing.EXACT : NativeProviderJobSchedule.Existing.CONFLICT;
+        boolean matches = info.getId() == id && (id == NativeProviderJobSchedule.ID ? exact(info)
+            : Build.VERSION.SDK_INT >= 31 && component.equals(info.getService()) && info.isExpedited()
+                && !info.isPersisted() && !info.isPeriodic() && info.getNetworkType() == JobInfo.NETWORK_TYPE_ANY
+                && !info.isRequireCharging() && !info.isRequireDeviceIdle());
+        return matches ? NativeProviderJobSchedule.Existing.EXACT : NativeProviderJobSchedule.Existing.CONFLICT;
     }
     private boolean exact(JobInfo info) {
         return component.equals(info.getService()) && info.isPersisted() && !info.isPeriodic()
@@ -30,10 +38,9 @@ final class AndroidProviderJobs implements NativeProviderJobSchedule.SystemJobs 
         if (scheduler == null || Build.VERSION.SDK_INT < 31) return false;
         synchronized (LOCK) {
             int id = NativeProviderJobSchedule.MESSAGE_ARRIVAL_ID;
-            JobInfo existing = scheduler.getPendingJob(id);
-            if (existing != null) return component.equals(existing.getService()) && existing.isExpedited()
-                && !existing.isPersisted() && !existing.isPeriodic() && existing.getNetworkType() == JobInfo.NETWORK_TYPE_ANY
-                && !existing.isRequireCharging() && !existing.isRequireDeviceIdle();
+            NativeProviderJobSchedule.Existing pending = existing(id);
+            if (pending != NativeProviderJobSchedule.Existing.ABSENT)
+                return pending == NativeProviderJobSchedule.Existing.EXACT;
             JobInfo urgent = new JobInfo.Builder(id, component)
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setExpedited(true).build();

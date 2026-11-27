@@ -30,10 +30,24 @@ final class AndroidRetainedEnrollmentEffects {
             if(notice==null)throw failure();
             if(app.getPackageName().equals(notice.getPackageName()))notices.cancel(notice.getTag(),notice.getId());
         }
-        var jobs=new AndroidProviderJobs(app);var pending=jobs.existing();
-        if(pending==NativeProviderJobSchedule.Existing.CONFLICT)throw failure();
-        if(pending==NativeProviderJobSchedule.Existing.EXACT)scheduler.cancel(NativeProviderJobSchedule.ID);
-        if(jobs.existing()!=NativeProviderJobSchedule.Existing.ABSENT)throw failure();
+        var jobs = new AndroidProviderJobs(app);
+        int[] providerIds = {NativeProviderJobSchedule.ID, NativeProviderJobSchedule.MESSAGE_ARRIVAL_ID};
+        original.requireRetainedEffectsOwner(runtime);
+        synchronized (AndroidProviderJobs.LOCK) {
+            for (int id : providerIds) {
+                if (jobs.existing(id) == NativeProviderJobSchedule.Existing.CONFLICT) throw failure();
+            }
+            for (int id : providerIds) {
+                control.check();
+                idle.requireCurrent();
+                var pending = jobs.existing(id);
+                if (pending == NativeProviderJobSchedule.Existing.CONFLICT) throw failure();
+                if (pending == NativeProviderJobSchedule.Existing.EXACT) scheduler.cancel(id);
+            }
+            for (int id : providerIds) {
+                if (jobs.existing(id) != NativeProviderJobSchedule.Existing.ABSENT) throw failure();
+            }
+        }
         active=notices.getActiveNotifications();if(active==null||active.length>4096)throw failure();
         for(StatusBarNotification notice:active)if(notice==null||app.getPackageName().equals(notice.getPackageName()))throw failure();
         idle.requireCurrent();original.requireRetainedEffectsOwner(runtime);control.check();
