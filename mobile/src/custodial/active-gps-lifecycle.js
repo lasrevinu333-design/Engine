@@ -33,11 +33,14 @@ function normalizedSession(row, expectedDevice) {
 }
 
 async function fixIdentity(session, observedAt, measurement = [], legacy = false) {
-  const authority = [session.snapshotId, session.contextId, session.occurrenceId];
+  // Keep the deterministic operation ID of a measured fix across updates.
+  // Only the retirement watermark needs the additional session binding.
+  const authority = observedAt === null && !legacy
+    ? [session.snapshotId, session.contextId, session.occurrenceId] : [];
   const name = new TextEncoder().encode(JSON.stringify([
     session.clientSessionId, session.deviceId, session.locationCode,
     session.employeeId, session.assignmentEpoch, observedAt, ...measurement,
-    ...(!legacy && authority.some(Boolean) ? authority : []),
+    ...(authority.some(Boolean) ? authority : []),
   ]));
   const source = new Uint8Array(FIX_NAMESPACE.length + name.length);
   source.set(FIX_NAMESPACE);
