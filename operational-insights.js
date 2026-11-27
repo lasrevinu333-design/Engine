@@ -56,6 +56,7 @@
     }) : null;
 
   const archiveSelections=new Map();let archiveGeneration=0, reviewedArchive=null, archiveBusy=false;
+  let archiveAuthority=null, archiveConfirming=null;
   let correctionPanel=null,correctionModule=null;
   const correctionBinding=()=>{
     const session=window.MemphisAuth?.readSession?.();
@@ -468,6 +469,7 @@
     const current=principal();
     if(settledOwners.size && [...settledOwners.values()].some(owner=>owner.key!==current || owner.auth!==window.MemphisAuth || owner.mobile!==window.MemphisMobile || owner.security!==window.MemphisCustodialSecurity))withdrawAuthority();
     correctionPanel?.revalidate();if(!correctionPanel)recoverCorrection();
+    revalidateArchive();
   }
   function armExpiry(){
     cancelExpiry();if(custodialAuthority() || !window.setTimeout)return;
@@ -563,48 +565,91 @@
     archiveGeneration++;archiveSelections.clear();reviewedArchive=null;
     const panel=document.getElementById('test-archive-preview'),content=document.getElementById('test-archive-content'),reason=document.getElementById('test-archive-reason');
     if(panel)panel.hidden=true;if(content)content.textContent='';if(reason)reason.value='';
+    showPendingArchive();
   }
   els.cleaningsList.addEventListener('change',event=>{
     const box=event.target.closest('[data-test-record-select]');if(!box)return;
     const id=box.closest('[data-session-id]')?.dataset.sessionId,identity=box.dataset.sessionUuid;
     if(!canCorrect()||state.cleanings.filter(r=>r.session_id===id&&r.session_uuid===identity).length!==1){clearArchivePreview();renderAll();return;}
-    archiveGeneration++;if(box.checked)archiveSelections.set(id,{session_id:id,session_uuid:identity});else archiveSelections.delete(id);
+    archiveGeneration++;reviewedArchive=null;if(box.checked)archiveSelections.set(id,{session_id:id,session_uuid:identity});else archiveSelections.delete(id);
     const panel=document.getElementById('test-archive-preview');if(panel)panel.hidden=true;
+    showPendingArchive();
   });
-  document.getElementById('test-archive-reason')?.addEventListener('input',()=>{archiveGeneration++;const panel=document.getElementById('test-archive-preview');if(panel)panel.hidden=true;});
+  document.getElementById('test-archive-reason')?.addEventListener('input',()=>{archiveGeneration++;reviewedArchive=null;const panel=archivePanel();if(panel)panel.hidden=true;showPendingArchive();});
   const archivePanel=()=>document.getElementById('test-archive-preview');
   const archiveButton=id=>document.getElementById(id+'-test-archive');
-  const archiveStorageKey=owner=>'custodial.insights.original-archive.v1.'+owner;
-  function readOriginal(owner) {
-    const raw=sessionStorage.getItem(archiveStorageKey(owner));
-    if (!raw) return null;
+  function archiveRecoveryBinding(){
+    const owner=correctionRecoveryBinding(),session=window.MemphisAuth?.readSession?.();
+    if(!owner || !session || ![session.manager_id,session.credential_id,session.device_id,session.auth_mode]
+      .every(value=>typeof value==='string' && value.length))return null;
+    if(session.auth_mode==='custodial_leadership_pin' &&
+      (typeof session.claimed_manager_id!=='string' || !session.claimed_manager_id))return null;
+    return owner;
+  }
+  const legacyArchiveKey=owner=>'custodial.insights.original-archive.v1.'+owner;
+  const archiveStoragePrefix=owner=>'custodial.insights.original-archive.v2.'+encodeURIComponent(owner)+'.';
+  const archiveStorageKey=(owner,id)=>archiveStoragePrefix(owner)+id;
+  function parseArchiveReference(raw,previewId) {
+    if(raw==null)return null;
     const v=JSON.parse(raw);
-    if (!v || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v.preview_id) || !/^[a-f0-9]{64}$/.test(v.preview_digest)) throw Error('Saved archive reference could not be verified.');
+    if (!v || typeof v.preview_id!=='string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v.preview_id)
+      || typeof v.preview_digest!=='string' || !/^[a-f0-9]{64}$/.test(v.preview_digest)
+      || (previewId!==undefined && previewId!==v.preview_id)) throw Error('Saved archive reference could not be verified.');
     return {preview_id:v.preview_id,preview_digest:v.preview_digest};
+  }
+  function saveOriginal(owner,reference) {
+    const storage=window.localStorage,key=archiveStorageKey(owner,reference.preview_id);
+    const prior=parseArchiveReference(storage.getItem(key),reference.preview_id);
+    if(prior && prior.preview_digest!==reference.preview_digest)throw Error('Saved archive reference changed.');
+    storage.setItem(key,JSON.stringify(reference));
+  }
+  function readOriginal(owner) {
+    const storage=window.localStorage,legacyKey=legacyArchiveKey(owner);
+    // Migrate a surviving old-tab reference before releasing it. Store only
+    // the original preview identity and digest.
+    const legacy=parseArchiveReference(window.sessionStorage.getItem(legacyKey));
+    if(legacy){saveOriginal(owner,legacy);window.sessionStorage.removeItem(legacyKey);}
+    const prefix=archiveStoragePrefix(owner),keys=[];
+    for(let i=0;i<storage.length;i++){
+      const key=storage.key(i);
+      if(key?.startsWith(prefix))keys.push(key);
+    }
+    // One key per request keeps simultaneously pending tabs recoverable.
+    for(const key of keys.sort()){
+      const reference=parseArchiveReference(storage.getItem(key),key.slice(prefix.length));
+      if(reference)return reference;
+    }
+    return null;
+  }
+  function releaseOriginal(owner,reference) {
+    const storage=window.localStorage,key=archiveStorageKey(owner,reference.preview_id);
+    const held=parseArchiveReference(storage.getItem(key),reference.preview_id);
+    if(held && held.preview_digest===reference.preview_digest)storage.removeItem(key);
   }
   const archiveRequest=(action,body)=>correctionEnvelope('/admin-api/custodial/insights/archive/'+action,
     {method:'POST',body,operationId:body.preview_id,contract:'insights.archive.v1'});
   function archiveControls(active,check) {
-    for(const [id,visible] of [['confirm',active],['check',check]]){const b=archiveButton(id);if(b){b.hidden=!visible;b.disabled=archiveBusy;}}
+    for(const [id,visible] of [['confirm',active],['check',check]]){const b=archiveButton(id);if(b){b.hidden=!visible;b.disabled=!visible||archiveBusy;}}
   }
   function showArchive(packet,expected,owner,generation) {
-    if (!canCorrect() || owner!==correctionRecoveryBinding() || generation!==archiveGeneration) return;
+    if (pageClosed || owner!==archiveRecoveryBinding() || generation!==archiveGeneration) return;
     if (packet.preview_id!==expected.preview_id || !/^[a-f0-9]{64}$/.test(packet.preview_digest)
       || expected.preview_digest && packet.preview_digest!==expected.preview_digest) throw Error('Original archive receipt could not be verified.');
     const status=document.getElementById('test-archive-status'),content=document.getElementById('test-archive-content');
     archivePanel().hidden=false;content.textContent='';reviewedArchive=null;
     if (['ARCHIVED','EXPIRED','STALE'].includes(packet.state)) {
+      if(!expected.preview_digest)throw Error('Original archive receipt could not be verified.');
       if(packet.state==='ARCHIVED' && (!Number.isInteger(packet.archived_count) || packet.archived_count<1 || packet.archived_count>20)) throw Error('Archive count unavailable.');
-      const held=readOriginal(owner);
-      if(held?.preview_id===packet.preview_id && held.preview_digest===packet.preview_digest) sessionStorage.removeItem(archiveStorageKey(owner));
-      archiveControls(false,false);
+      releaseOriginal(owner,expected);
+      showArchiveRecoveryControl(owner);
       status.textContent=packet.state==='ARCHIVED'?packet.archived_count+' selected test record(s) archived from Insights. Their history is preserved.':packet.state==='STALE'?'The selected records changed. Review a new selection.':'The archive preview expired. Select and review the records again.';
       if(packet.state==='ARCHIVED') {
         const message=status.textContent;
         const refreshed=loadAll(), expectedGeneration=archiveGeneration;
         void refreshed.then(()=>{
-          if(!pageClosed && owner===correctionRecoveryBinding() && expectedGeneration===archiveGeneration){
+          if(!pageClosed && owner===archiveRecoveryBinding() && expectedGeneration===archiveGeneration){
             archivePanel().hidden=false;status.textContent=message;
+            showArchiveRecoveryControl(owner);
           }
         });
       }
@@ -625,8 +670,8 @@
     archiveControls(true,false);
   }
   async function archiveAction(action) {
-    if(archiveBusy || !canCorrect())return;
-    const owner=correctionRecoveryBinding();
+    const owner=archiveRecoveryBinding();
+    if(pageClosed || archiveBusy || !owner)return;
     const generation=++archiveGeneration;
     const view=reviewedArchive;reviewedArchive=null;archiveBusy=true;
     const status=document.getElementById('test-archive-status'),panel=archivePanel();
@@ -641,7 +686,7 @@
         if(!view || view.owner!==owner || view.generation!==generation-1) throw Error('Review your current selection first.');
         request={preview_id:view.preview_id,preview_digest:view.preview_digest};
         if(held && (held.preview_id!==request.preview_id || held.preview_digest!==request.preview_digest)) throw Error('Check the previous archive first.');
-        sessionStorage.setItem(archiveStorageKey(owner),JSON.stringify(request));
+        saveOriginal(owner,request);archiveConfirming=owner;
         recoverable=true;
       } else {
         const selections=[...archiveSelections.values()],reason=document.getElementById('test-archive-reason').value.trim();
@@ -651,30 +696,51 @@
       const result=await archiveRequest(action,request);
       archiveBusy=false;showArchive(result,request,owner,generation);
     }catch(error){
-      if(owner===correctionRecoveryBinding() && generation===archiveGeneration){
+      if(owner===archiveRecoveryBinding() && generation===archiveGeneration){
         status.textContent=recoverable?'The original archive needs verification. Check its status.':safe(error);
         archiveBusy=false;archiveControls(false,recoverable);
       }
-    }finally{archiveBusy=false;}
+    }finally{
+      archiveBusy=false;archiveConfirming=null;
+      if(generation!==archiveGeneration)showPendingArchive();
+    }
   }
   for(const action of ['preview','confirm','check'])archiveButton(action)?.addEventListener('click',()=>void archiveAction(action));
   function showPendingArchive(){
-    const owner=correctionRecoveryBinding();if(!owner || !archivePanel())return;
+    const owner=archiveRecoveryBinding();if(pageClosed || archiveBusy || reviewedArchive || !owner || !archivePanel())return;
     try{if(!readOriginal(owner))return;archivePanel().hidden=false;document.getElementById('test-archive-status').textContent='A previous archive needs verification.';archiveControls(false,true);}
     catch{setStatus('Saved archive status unavailable.','error');}
   }
+  function showArchiveRecoveryControl(owner){
+    try{archiveControls(false,Boolean(readOriginal(owner)));}
+    catch{setStatus('Saved archive status unavailable.','error');}
+  }
+  function revalidateArchive(event){
+    const owner=archiveRecoveryBinding(),authority=owner?JSON.stringify([owner,correctionBinding()]):null;
+    if(authority!==archiveAuthority){
+      archiveAuthority=authority;clearArchivePreview();return;
+    }
+    if(owner && archivePanel() && event?.type==='storage'
+      && (event.key===null || event.key?.startsWith(archiveStoragePrefix(owner))) && !reviewedArchive && !archiveBusy){
+      archivePanel().hidden=true;showPendingArchive();
+    }
+  }
 
   window.addEventListener('focus',revalidateAuthority);
-  window.addEventListener('storage',revalidateAuthority);
+  window.addEventListener('storage',event=>{revalidateAuthority();revalidateArchive(event);});
   window.addEventListener('memphis:manager-session-changed',revalidateAuthority);
   window.addEventListener('memphis:custodial-security-state',revalidateAuthority);
   document.addEventListener?.('visibilitychange',revalidateAuthority);
-  window.addEventListener('beforeunload',event=>{if(correctionPanel?.hasUnresolved()){event.preventDefault();event.returnValue='';}});
+  window.addEventListener('beforeunload',event=>{
+    if(correctionPanel?.hasUnresolved() || (archiveConfirming!==null && archiveConfirming===archiveRecoveryBinding())){
+      event.preventDefault();event.returnValue='';
+    }
+  });
   window.addEventListener('pagehide', () => {cancelExpiry();clearSensitiveFilters();correctionPanel?.retire();pageClosed=true;statusGeneration+=1;Object.keys(paths).forEach(withdraw);evidenceView?.clear();renderAll();});
   window.addEventListener('pageshow', () => {correctionPanel?.resume();if(pageClosed){pageClosed=false;void loadAll().then(showPendingArchive);}});
   window.addEventListener('online', () => { revalidateAuthority();if (state.activeTab) setStatus('Connection restored. Refresh operational evidence.', 'ok'); });
 
   const hashTab = () => {const name=String(window.location?.hash || '').replace(/^#panel-/, '');if(els.tabs.some(tab=>tab.dataset.tab===name))setTab(name);};
   window.addEventListener('hashchange', hashTab);hashTab();
-  void loadAll().then(()=>{showPendingArchive();return recoverCorrection();});
+  void loadAll().then(()=>{revalidateArchive();showPendingArchive();return recoverCorrection();});
 })();

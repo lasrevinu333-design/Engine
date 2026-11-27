@@ -167,3 +167,103 @@ test('insights keyboard focus follows the active history tab without a retired r
   await page.keyboard.press('Home');await expect(tab).toBeFocused();await expect(page.getByRole('tabpanel',{name:'Performance'})).toBeVisible();await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.locator('#insights-main')).not.toHaveAttribute('aria-hidden','true');
  }finally{await context.close();}
 });
+
+for(const terminalState of ['ARCHIVED','STALE','EXPIRED']){
+ test(`selected archive recovers after closing the original tab and checks ${terminalState} without replay`,async({browser})=>{
+  const context=await browser.newContext({serviceWorkers:'block'});
+  let finishConfirm,recordConfirm;
+  const confirmGate=new Promise(resolve=>{finishConfirm=resolve;});
+  const confirmed=new Promise(resolve=>{recordConfirm=resolve;});
+  try{
+   await context.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'
+     ?route.continue():route.abort('blockedbyclient'));
+   await installBackend(context);
+   const auth=authPayload(), account=auth.session.claimedAccount.accountId;
+   const otherAccount='00000000-0000-4000-8000-000000000909';
+   let claimed=account, tokenRound=0;
+   const backend='https://memphis-zoo-mcp.onrender.com';
+   const fulfill=(route,data,status=200)=>route.fulfill({status,json:data});
+   await context.route(backend+'/custodial-leadership-api/session',route=>fulfill(route,{...auth,session:{
+    ...auth.session,claimedAccount:{...auth.session.claimedAccount,accountId:claimed},
+    managerSession:{...auth.session.managerSession,claimed_manager_id:claimed,token:'synthetic-archive-token-'+tokenRound},
+   }}));
+   const original={...sessions[0],employee_name:'Synthetic archive subject',location_name:'Synthetic archive location',
+    session_uuid:'synthetic-archive-session',device_id:'00000000-0000-4000-8000-000000000915'};
+   await context.route(backend+'/analytics-api/session-facts**',route=>fulfill(route,{ok:true,data:[original]}));
+   const archiveCalls=[],digest='a'.repeat(64);
+   let statusMode='unavailable';
+   await context.route(backend+'/admin-api/custodial/insights/archive/*',async route=>{
+    const request=route.request(),action=new URL(request.url()).pathname.split('/').at(-1);
+    expect(request.method()).toBe('POST');
+    expect(request.headers().authorization).toBe('Bearer synthetic-archive-token-'+tokenRound);
+    const body=request.postDataJSON();
+    expect(request.headers()['idempotency-key']).toBe(body.preview_id);
+    archiveCalls.push({action,body});
+    const reply=data=>fulfill(route,{ok:true,contract_version:'insights.archive.v1',data});
+    if(action==='preview')return reply({state:'PREVIEW',preview_id:body.preview_id,preview_digest:digest,
+     expires_at:new Date(Date.now()+60000).toISOString(),reason:body.reason,
+     records:[{session_id:original.session_id,session_uuid:original.session_uuid,
+      current_employee_name:original.employee_name,current_location_name:original.location_name}]});
+    if(action==='confirm'){recordConfirm(body);await confirmGate;return;}
+    expect(action).toBe('status');
+    if(statusMode==='unavailable')return fulfill(route,{ok:false},503);
+    return reply({state:terminalState,preview_id:body.preview_id,preview_digest:statusMode==='mismatch'?'b'.repeat(64):digest,
+     ...(terminalState==='ARCHIVED'?{archived_count:1}:{})});
+   });
+   const open=async()=>{
+    const page=await context.newPage();
+    await page.goto('/operational-insights.html#panel-cleanings');
+    await expect(page.locator('#cleanings-list')).toContainText(original.employee_name);
+    return page;
+   };
+   const first=await open();
+   await expect(first.getByRole('button',{name:'Check archive status'})).toBeHidden();
+   await first.getByRole('checkbox',{name:'Select as a test record'}).check();
+   await first.getByRole('textbox',{name:'Reason for selecting these test records'}).fill('Synthetic fixture reason');
+   await first.getByRole('button',{name:'Preview selected test records'}).click();
+   await expect(first.locator('#test-archive-content')).toContainText(original.employee_name);
+   await first.getByRole('button',{name:'Archive these test records'}).click();
+   const reference=await confirmed;
+   expect(Object.keys(reference).sort()).toEqual(['preview_digest','preview_id']);
+   expect(await first.evaluate(()=>{const event=new Event('beforeunload',{cancelable:true});window.dispatchEvent(event);return event.defaultPrevented;})).toBe(true);
+   const savedReferences=page=>page.evaluate(()=>Object.entries(localStorage)
+     .filter(([key])=>key.startsWith('custodial.insights.original-archive.v2.')).map(([,value])=>JSON.parse(value)));
+   expect(await savedReferences(first)).toEqual([reference]);
+   await first.close();
+   finishConfirm();
+
+   claimed=otherAccount;tokenRound++;
+   const other=await open();
+   await expect(other.getByRole('button',{name:'Check archive status'})).toBeHidden();
+   expect(archiveCalls.map(call=>call.action)).toEqual(['preview','confirm']);
+   await other.close();
+
+   claimed=account;tokenRound++;
+   const reopened=await open(),status=reopened.locator('#test-archive-status');
+   expect(await reopened.evaluate(()=>Object.keys(sessionStorage)
+     .filter(key=>key.startsWith('custodial.insights.original-archive.')))).toEqual([]);
+   const check=reopened.getByRole('button',{name:'Check archive status'});
+   await expect(check).toBeVisible();
+   await expect(status).toHaveText('A previous archive needs verification.');
+   expect(archiveCalls.map(call=>call.action)).toEqual(['preview','confirm']);
+   for(const mode of ['unavailable','mismatch']){
+    statusMode=mode;
+    await check.click();
+    await expect(status).toHaveText('The original archive needs verification. Check its status.');
+    expect(await savedReferences(reopened)).toEqual([reference]);
+    await expect(reopened.getByRole('button',{name:'Archive these test records'})).toBeHidden();
+   }
+   statusMode='matched';
+   await check.click();
+   await expect(status).toHaveText({
+    ARCHIVED:'1 selected test record(s) archived from Insights. Their history is preserved.',
+    STALE:'The selected records changed. Review a new selection.',
+    EXPIRED:'The archive preview expired. Select and review the records again.',
+   }[terminalState]);
+   expect(await savedReferences(reopened)).toEqual([]);
+   await expect(check).toBeHidden();
+   expect(archiveCalls.map(call=>call.action)).toEqual(['preview','confirm','status','status','status']);
+   for(const call of archiveCalls.slice(2))expect(call.body).toEqual(reference);
+  }finally{finishConfirm();await context.close();}
+ });
+}

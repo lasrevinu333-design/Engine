@@ -52,10 +52,32 @@ test('mixed local and timestamp starts preserve seconds, exact expiry and stable
  assert.equal(D.nextScheduled({events:[later,localEarlier]},'events',now).id,'z-local-earlier');
  assert.equal(D.nextScheduled({events:[earlier,event('a-equal-local',null,{start_time:'09:00:10'})]},'events',now).id,'a-equal-local');
 });
+test('Map ticker and board chronology use seconds when local and timestamped representations are mixed',()=>{
+ const earlier=event('z-instant-earlier','2026-11-19T15:00:10Z');
+ for(const later of [
+  event('a-local-same-minute',null,{start_time:'09:00:50'}),
+  event('a-local-different-minute',null,{start_time:'09:01'}),
+  event('a-offset-same-minute','2026-11-19T09:00:50-06:00'),
+ ]){
+  for(const rows of [[later,earlier],[earlier,later]]){
+   const before=JSON.stringify(rows);
+   assert.deepEqual(D.events(rows,now).cards.map(card=>card.id),[earlier.id,later.id]);
+   assert.equal(D.nextScheduled({events:rows},'events',now).id,earlier.id);
+   assert.equal(JSON.stringify(rows),before);
+  }
+ }
+ const localEarlier=event('z-local-earlier',null,{start_time:'09:00'});
+ assert.deepEqual(D.events([earlier,localEarlier],now).cards.map(card=>card.id),[localEarlier.id,earlier.id]);
+ const localEqual=event('a-equal-local',null,{start_time:'09:00:10'});
+ assert.deepEqual(D.events([earlier,localEqual],now).cards.map(card=>card.id),[localEqual.id,earlier.id]);
+ const afterward=Date.parse('2026-11-20T01:00:00Z');
+ assert.deepEqual(D.events([localEqual,localEarlier],afterward).history.map(card=>card.id),[localEarlier.id,localEqual.id]);
+});
 test('ambiguous fall-back local time is reviewed and mixed representations cannot change order by feed permutation',()=>{
  const extra={date:'2026-11-01',end_at:'2026-11-01T12:00:00Z'},a=event('first','2026-11-01T01:45:00-05:00',extra),b=event('second','2026-11-01T01:15:00-06:00',extra),c=event('ambiguous',null,{...extra,start_time:'01:30'});
  const permutations=[[a,b,c],[a,c,b],[b,a,c],[b,c,a],[c,a,b],[c,b,a]];
  for(const rows of permutations){
+  assert.deepEqual(D.events(rows,Date.parse('2026-11-01T05:00:00Z')).cards.map(card=>card.id),['first','second','ambiguous']);
   assert.equal(D.nextScheduled({events:rows},'events',Date.parse('2026-11-01T05:00:00Z')).id,'first');
   assert.equal(D.nextScheduled({events:rows},'events',Date.parse('2026-11-01T07:00:00Z')).id,'second');
  }

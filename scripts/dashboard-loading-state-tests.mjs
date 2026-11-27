@@ -81,4 +81,45 @@ for(const audience of ['manager','public_readonly']){
    assert.doesNotMatch(f.text(f.elements['ops-city-ticker']),/0 Zoo|Loading/);assert.equal(f.elements['ops-mod'].textContent,'Unavailable');
   }finally{f.clean();}
  });
+ test(`${audience}: an Events outage leaves fresh school, Spiceworks and City rows visible`,async()=>{
+  const f=fixture({audience});
+  const event={id:'prior-event',name:'Prior event',date:'2026-10-05',start_at:'2026-10-05T18:00:00Z',status:'SCHEDULED'};
+  const school={id:'school',name:'Synthetic school',date:'2026-10-05',arrival_at:'2026-10-05T19:00:00Z',status:'SCHEDULED'};
+  const city={id:'city',work_order_id:'101',facility:'15Z Synthetic',status:'Approved'};
+  const board=({mark='available',events=[],suffix=''})=>{
+   const value=operations({events,schools:[{...school,name:school.name+suffix}],city:[{...city,facility:city.facility+suffix}]});
+   value.data.events_state=mark;
+   value.data.spiceworks_activity.rows=[{ticket_id:'101',kind:'opened',title:'Synthetic notice'+suffix,at:stamp}];
+   return value;
+  };
+  const refresh=value=>f.controller.refresh({isCurrent:()=>true,summary:{open_tickets:[]},fetchImpl:fetchFor(value)});
+  const ticker=kind=>f.text(f.elements['ops-'+kind+'-ticker']);
+  try{
+   await refresh(board({mark:'unavailable',events:null,suffix:' cold'}));
+   assert.match(ticker('events'),/Events unavailable/);
+   assert.match(ticker('schools'),/Synthetic school cold/);
+   assert.match(ticker('spiceworks'),/Synthetic notice cold/);
+   assert.match(ticker('city'),/15Z Synthetic cold/);
+   assert.equal(f.elements['ops-events-next'].dataset.state,'unavailable');
+   f.controller.openBoard('events');
+   assert.match(f.elements['operations-board-note'].textContent,/Structured event feed unavailable/);
+   f.controller.closeBoard();
+   await refresh(board({events:[event]}));
+   assert.match(ticker('events'),/Prior event/);
+   await refresh(board({mark:'unavailable',events:null,suffix:' updated'}));
+   assert.match(ticker('events'),/Prior event/);
+   assert.match(f.elements['ops-events-next-when'].textContent,/Update delayed/);
+   assert.doesNotMatch(f.elements['ops-schools-next-when'].textContent,/Update delayed/);
+   assert.match(ticker('schools'),/Synthetic school updated/);
+   assert.match(ticker('spiceworks'),/Synthetic notice updated/);
+   assert.match(ticker('city'),/15Z Synthetic updated/);
+   f.controller.openBoard('events');
+   assert.match(f.elements['operations-board-note'].textContent,/Update delayed/);
+   f.controller.closeBoard();
+   await refresh(board({}));
+   assert.match(ticker('events'),/No upcoming events loaded/);
+   assert.equal(f.elements['ops-events-next'].dataset.state,'empty');
+   assert.doesNotMatch(f.elements['ops-events-next-when'].textContent,/Update delayed/);
+  }finally{f.clean();}
+ });
 }

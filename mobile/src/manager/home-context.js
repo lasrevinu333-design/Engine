@@ -14,7 +14,7 @@ export function createManagerHomeContext({document,request,isCurrent,now=()=>Dat
     const events=request('/dashboard-api/operations').then(data=>{
       if(!current())return;
       const value=DATA.operations({ok:true,data}),today=DATA.localDate(now());
-      if(Date.parse(value.generated_at)>now()+60000)throw new Error('Invalid source time');
+      if(!Array.isArray(value.events)||Date.parse(value.generated_at)>now()+60000)throw new Error('Event source unavailable');
       const todayRows=value.events.filter(row=>/^\d{4}-\d{2}-\d{2}$/.test(row.date||'')&&row.date<=today&&(row.end_date||row.date)>=today);
       const projection=DATA.events(todayRows,now()),cards=[...projection.cards,...projection.history];
       el('today-events').replaceChildren(...cards.map(card=>{const article=node('article','');article.append(node('h3',card.title),node('p',card.lines.join(' · ')));return article;}));

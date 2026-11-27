@@ -1,6 +1,7 @@
 (function(root){
   'use strict';
   const ZONE='America/Chicago';
+  const centralClock=new Intl.DateTimeFormat('en-CA',{timeZone:ZONE,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
   const text=(v,fallback='Not provided')=>typeof v==='string'&&v.trim()?v.trim().slice(0,2000):fallback;
   const count=v=>Number.isSafeInteger(v)&&v>=0?v:null;
   const number=v=>count(v)===null?'Not provided':v.toLocaleString('en-US');
@@ -31,24 +32,10 @@
   function cityLocation(value,fallback){
     return text(text(value,fallback).replace(/(^|\s+|[^\p{L}\p{N}\s_])(?:at North Parkway and McLean Boulevard|@ N Parkway & N Mclean Blvd)\b/giu,(_,boundary)=>/^\s+$/.test(boundary)?'':boundary).trim(),fallback);
   }
-  function visitOrder(a,b,timeField){
-    const ad=validDate(a.date)?a.date:null,bd=validDate(b.date)?b.date:null;
-    if(ad!==bd)return ad===null?1:bd===null?-1:ad.localeCompare(bd);
-    const ai=instant(a[timeField]),bi=instant(b[timeField]);
-    if(ai!==null&&bi!==null)return orderedTime(ai,bi)||stableId(a,b);
-    const minutes=row=>{const at=instant(row[timeField]);if(at!==null)return at;
-      if(timeField!=='start_at'||!/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(row.start_time||''))return null;
-      // Local wall time only; never fabricate a UTC instant for an unknown zone.
-      return Number(row.start_time.slice(0,2))*60+Number(row.start_time.slice(3,5));};
-    // Events use their declared Central wall time when instants are mixed with
-    // local-only records, so the two representations remain comparable.
-    const localMinutes=row=>{const at=instant(row[timeField]);if(at===null)return minutes(row);
-      const parts=new Intl.DateTimeFormat('en-GB',{timeZone:ZONE,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(at));
-      return Number(parts.find(p=>p.type==='hour').value)*60+Number(parts.find(p=>p.type==='minute').value);};
-    return orderedTime(localMinutes(a),localMinutes(b))||stableId(a,b);
-  }
+  const orderedDate=(a,b)=>a===null?(b===null?0:1):b===null?-1:a.localeCompare(b);
   function orderedSchools(value){return hasFeed(value)&&Array.isArray(value.rows)
-    ?value.rows.filter(row=>validDate(row?.date)).slice().sort((a,b)=>visitOrder(a,b,'arrival_at')):[];}
+    ?value.rows.filter(row=>validDate(row?.date)).sort((a,b)=>orderedDate(a.date,b.date)
+      ||orderedTime(instant(a.arrival_at),instant(b.arrival_at))||stableId(a,b)):[];}
   // Display only facts actually supplied by the normal dashboard.v1 reader.
   // A closed-session projection is NOT an original completion receipt.
   function cleaning(summary,approved,now=Date.now()){
@@ -182,7 +169,10 @@
     :{state:'unavailable',rows:[]};}
   function operations(payload){const d=payload?.data;
     if(payload?.ok!==true||d?.schema!=='custodial.operations-board.v1'||d.timezone!==ZONE
-      ||instant(d.generated_at)===null||!Array.isArray(d.events)||d.events.length>500)throw new Error('operations_contract_unavailable');
+      ||instant(d.generated_at)===null)throw new Error('operations_contract_unavailable');
+    const unavailable=d.events_state==='unavailable'&&d.events===null;
+    const available=(d.events_state===undefined||d.events_state==='available')&&Array.isArray(d.events)&&d.events.length<=500;
+    if(!unavailable&&!available)throw new Error('operations_contract_unavailable');
     return {generated_at:d.generated_at,events:d.events,manager_on_duty:d.manager_on_duty,schools:feed(d.schools),spiceworks:feed(d.spiceworks),spiceworks_activity:feed(d.spiceworks_activity),city:feed(d.city)};
   }
   function managerOnDuty(value,now=Date.now()){
@@ -262,9 +252,16 @@
     return{title:'Custodial tickets',cards,note:`Open the Dashboard to close eligible scan-session tickets. Other managers cannot close tickets from unrelated sources. No separate delete control.\n${mailNote}`};
   }
   function events(rows,now,{labelToday=false}={}){const cards=[],history=[];
+    if(!Array.isArray(rows))return {title:'Events',cards,history,note:'Structured event feed unavailable.'};
     const today=labelToday?localDate(now):null;
     const eventDate=value=>calendarDate(value,today);
-    for(const row of Array.isArray(rows)?rows.filter(row=>row?.id).slice().sort((a,b)=>visitOrder(a,b,'start_at')):[]){
+    const ordered=rows.filter(row=>row?.id).map(row=>{
+      const date=validDate(row.date)?row.date:null;
+      const local=eventLocalStart(row);
+      return {row,date,local,at:instant(row.start_at)??(date&&local?centralStart(date,local):null)};
+    }).sort((a,b)=>orderedDate(a.date,b.date)||orderedTime(a.at,b.at)
+      ||(a.at===null&&b.at===null?orderedDate(a.local,b.local):0)||stableId(a.row,b.row));
+    for(const {row} of ordered){
       const end=instant(row.end_at),lastDate=row.end_date||row.date;
       const pastDate=end===null&&/^\d{4}-\d{2}-\d{2}$/.test(lastDate||'')&&lastDate<localDate(now);
       const ended=end!==null?end<=now:pastDate;
@@ -285,10 +282,14 @@
   // A fixed next-record summary, independent of the moving ticker's records.
   // Resolve local-only times through the declared Central zone. An ambiguous or
   // nonexistent wall time needs source review; never choose a UTC offset for it.
+  function eventLocalStart(row){
+    const time=row.start_time;
+    if(typeof time!=='string'||!/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(time))return null;
+    return time.length===5?time+':00':time;
+  }
   function centralStart(date,time){
-    const local=`${date}T${time.length===5?time+':00':time}`,wall=Date.parse(local+'Z');
-    const formatter=new Intl.DateTimeFormat('en-CA',{timeZone:ZONE,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
-    const shown=at=>{const parts=formatter.formatToParts(new Date(at)),get=type=>parts.find(p=>p.type===type).value;
+    const local=`${date}T${time}`,wall=Date.parse(local+'Z');
+    const shown=at=>{const parts=centralClock.formatToParts(new Date(at)),get=type=>parts.find(p=>p.type===type).value;
       return `${get('year').padStart(4,'0')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}:${get('second')}`;};
     // UTC here is only a numeric wall-clock proxy. Derive the possible offsets
     // from Intl on either side of this Chicago date, then verify every match.
@@ -313,15 +314,14 @@
       const sourceAt=instant(row[school?'arrival_at':'start_at']);
       if((school&&(sourceAt===null||row.departure_at!=null||row.departure_source!=null))
         ||(sourceAt!==null&&localDate(sourceAt)!==row.date)){review=true;continue;}
-      const local=!school&&typeof row.start_time==='string'&&/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(row.start_time)?row.start_time:null;
+      const local=school?null:eventLocalStart(row);
       const at=sourceAt!==null?sourceAt:local!==null?centralStart(row.date,local):null;
       if(local!==null&&sourceAt===null&&at===null){review=true;continue;}
       if(at!==null&&at<now)continue;
       const end=school?null:instant(row.end_at);if(end!==null&&end<=now)continue;
       candidates.push({row,at,sourceAt,local});
     }
-    // Use one total chronological order even when the feed mixes instants and
-    // local-only starts. Keep the legacy full-list/ticker ordering unchanged.
+    // Use one total chronological order even when the feed mixes instants and local-only starts.
     candidates.sort((a,b)=>a.row.date.localeCompare(b.row.date)||orderedTime(a.at,b.at)||stableId(a.row,b.row));
     if(candidates.length){
       const {row,sourceAt,local}=candidates[0];

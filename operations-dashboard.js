@@ -25,7 +25,7 @@
     const feedNames={activity:'Custodial tickets',tickets:'Custodial tickets',locations:'cleaning records',events:'events',schools:'school groups',spiceworks:'Spiceworks notices',city:'city work orders'};
     const feedSource=kind=>['activity','tickets','locations'].includes(kind)?'summary':'operations';
     const pending=kind=>pendingFeeds.has(feedSource(kind));
-    const received=kind=>feedSource(kind)==='summary'?!!summary:kind==='events'?!!ops
+    const received=kind=>feedSource(kind)==='summary'?!!summary:kind==='events'?Array.isArray(ops?.events)
       :['current','snapshot'].includes(ops?.[kind==='spiceworks'?'spiceworks_activity':kind]?.state);
     const motion=window.matchMedia?.('(prefers-reduced-motion: reduce)');
     const txt=(id,value)=>{const node=el(id);if(node&&node.textContent!==String(value))node.textContent=value;};
@@ -96,7 +96,7 @@
       if(pending(kind)&&!received(kind))return{title:feedNames[kind],cards:[],note:`Loading ${feedNames[kind]}…`,pending:true};
       if(kind==='activity'){const feeds=activityKinds.map(kind=>view(kind));return{title:publicRead?'Open tickets':'Activity',cards:feeds.flatMap((feed,index)=>feed.cards.filter(card=>index!==1||card.active)),note:feeds.map(feed=>feed.note).join('\n')};}
       if(kind==='tickets')return {...DATA.tickets(summary,null),note:!summary?'Internal Custodial tickets unavailable.':publicRead?'Read-only internal Custodial tickets.':'Open the Dashboard to resolve eligible internal Custodial tickets.'};
-      if(kind==='events')return ops?DATA.events(ops.events,now()):{title:'Events',cards:[],note:'Structured event feed unavailable.'};
+      if(kind==='events')return DATA.events(ops?.events,now());
       if(kind==='spiceworks')return DATA.spiceworksActivity(ops?.spiceworks_activity,now());
       if(kind==='city')return DATA.cityWorkOrders(ops?.city);
       return DATA.schools(ops?.schools,now());}
@@ -159,15 +159,18 @@
     function renderActivity(){
       for(const kind of ['events','schools']){
         const next=pending(kind)&&!received(kind)?{state:'loading',title:`Loading ${feedNames[kind]}…`,when:'',headcount:''}:DATA.nextScheduled(ops,kind,now());
-        txt('ops-'+kind+'-next-title',next.title);txt('ops-'+kind+'-next-when',next.when);txt('ops-'+kind+'-next-headcount',next.headcount);
+        const delayed=delayedFeeds.has(kind);
+        txt('ops-'+kind+'-next-title',next.title);
+        txt('ops-'+kind+'-next-when',[next.when,delayed?'Update delayed. Showing the last received records.':''].filter(Boolean).join(' · '));
+        txt('ops-'+kind+'-next-headcount',next.headcount);
         const fixed=el('ops-'+kind+'-next');if(fixed)fixed.dataset.state=next.state;
       }
       const labels={tickets:'TICKETS'};
       const activity=activityKinds.flatMap(kind=>{const feed=view(kind),cards=feed.cards.filter(card=>kind!=='events'||card.active);
         return (cards.length?cards.map(card=>card.title):[feed.pending?feed.note:summary?'No open tickets':'Tickets unavailable']).map(text=>labels[kind]+': '+text);});
       recordTicker('ops-activity-ticker',activity,'Tickets unavailable');
-      const events=ops?DATA.events(ops.events,now(),{labelToday:true}).cards.filter(card=>card.active):[];
-      recordTicker('ops-events-ticker',events.map(card=>`${card.title} · ${card.lines[0]} · ${card.lines[1]} · ${card.lines[2]}`),pending('events')&&!ops?'Loading events…':ops?'No upcoming events loaded':'Events unavailable');
+      const events=DATA.events(ops?.events,now(),{labelToday:true}).cards.filter(card=>card.active);
+      recordTicker('ops-events-ticker',events.map(card=>`${card.title} · ${card.lines[0]} · ${card.lines[1]} · ${card.lines[2]}`),pending('events')&&!received('events')?'Loading events…':received('events')?'No upcoming events loaded':'Events unavailable');
       const schoolRows=DATA.orderedSchools(ops?.schools).filter(row=>!['CANCELLED','SUPERSEDED'].includes(row.status)&&row.date>=DATA.localDate(now()));
       const count=value=>DATA.count(value)===null?'Unknown':String(value);
       recordTicker('ops-schools-ticker',schoolRows.map(row=>`${DATA.text(row.name)} · ${DATA.calendarDate(row.date,DATA.localDate(now()))} · Expected ${DATA.clock(row.arrival_at)} · ${count(row.buses)} buses · ${count(DATA.count(row.students)!==null&&DATA.count(row.adults)!==null?row.students+row.adults:null)} planned people`),view('schools').pending?'Loading school groups…':ops?.schools?.state==='snapshot'||ops?.schools?.state==='current'?'No upcoming school visits loaded':'School visits unavailable');
@@ -278,13 +281,16 @@
         if(!publish())return;pendingFeeds.delete('operations');let replacement=null;try{replacement=DATA.operations(value);}catch{}
         delayedFeeds.clear();
         if(replacement){
+          if(replacement.events===null&&received('events')){
+            replacement.events=ops.events;delayedFeeds.add('events');
+          }
           for(const [field,kind] of [['schools','schools'],['spiceworks_activity','spiceworks'],['city','city']]){
             if(replacement[field]?.state==='unavailable'&&ops?.[field]?.state!=='unavailable'&&ops?.[field]){
               replacement[field]=ops[field];delayedFeeds.add(kind);
             }
           }
           ops=replacement;
-        }else if(ops){ops.manager_on_duty=null;for(const kind of ['events','schools','spiceworks','city'])delayedFeeds.add(kind);}
+        }else if(ops){ops.manager_on_duty=null;for(const kind of ['events','schools','spiceworks','city'])if(received(kind))delayedFeeds.add(kind);}
         renderFeeds();
       }));
       await Promise.allSettled(tasks);
