@@ -16,9 +16,12 @@ const [eventsAdmin, messages, chatCss, mobileOverrides, nativeLayout, notificati
   readFile('mobile/src/manager/index.html', 'utf8'),
   readFile('mobile/src/custodial/index.html', 'utf8'),
 ]);
+const retiredEmployeeEvents = await readFile('employee-events.html', 'utf8');
+assert.match(retiredEmployeeEvents, /window\.location\.replace/);
+assert.doesNotMatch(retiredEmployeeEvents, /<form|<input|<button|admin-api|fetch\(/);
 assert.match(eventsAdmin, /href="\.\/events\.html"/);
-assert.match(eventsAdmin, /window\.location\.replace/);
-assert.doesNotMatch(eventsAdmin, /<form|<input|<button|admin-api|fetch\(/);
+assert.match(eventsAdmin, /async function init\(\)[\s\S]*?await requireManagerHubSession\(\);\s*restorePendingSave\(session\);\s*await loadReferenceData\(\);\s*await loadEvents\(\);/);
+assert.match(eventsAdmin, /requireOpsManagerSession\(\{interactive:false,redirect:true\}\)/);
 assert.match(messages, /chatscope-messenger\.css/);
 assert.doesNotMatch(messages, /messenger-runtime-patch\.js/);
 assert.match(messages, /chatscope-messenger\.js/);
@@ -64,7 +67,9 @@ assert.match(managerHtml, /id="today-guest-attendance"[^>]*aria-live="polite"/);
 for (const label of ['Home','Messages','Schedule','Status','More']) assert.match(managerHtml, new RegExp(`navLabel">${label}<`));
 assert.match(custodialHtml, /Memphis Zoo Custodial/);
 for (const label of ['My Schedule', 'Memphis Messenger', 'Upcoming Events', 'Program Feedback']) assert.match(custodialHtml, new RegExp(`>${label}<`));
-assert.match(custodialHtml, /id="home-memphis"[^>]*class="memphisHome"[\s\S]*<strong>Ask Memphis<\/strong>/);
+assert.doesNotMatch(custodialHtml, /id="home-memphis"|>Ask Memphis</);
+const messenger = await readFile('mobile/src/chatscope/app.jsx', 'utf8');
+assert.match(messenger, /aria-label="Ask Memphis"[^>]+onClick=\{\(\)=>void openAssistant\(\)\}/);
 assert.doesNotMatch(custodialHtml, /Assigned Areas|bottomNav|navLabel/);
 assert.doesNotMatch(custodialHtml, /scan-location-qr|NFC Tag Unavailable|QR fallback/i);
 assert.doesNotMatch(custodialHtml, /id="scan-status"/);
@@ -94,10 +99,10 @@ async function exercisePhoneAssignment({ initialAssignment, actualAssignment, in
     { id: nextEmployee, display_name: 'Next Employee', employee_code: 'EMP202', assigned_device_id: null },
   ];
   const device = {
-    device_id: 'KIOSK_02', device_name: 'Employee Phone', employee_name: initialAssignment ? 'Current Employee' : null,
+    device_id: 'KIOSK_02', device_name: 'Employee Phone', active: true, assignment_epoch: 7, employee_name: initialAssignment ? 'Current Employee' : null,
   };
   if (includeAssignmentField) device.assigned_employee_id = initialAssignment;
-  const data = { employees, devices: [device] };
+  const data = { employees, devices: [device], assignment_contract: 'assignment.epoch.v1' };
   const makeElement = (id) => ({
     id, value: '', textContent: '', innerHTML: '', className: '', disabled: false, dataset: {},
     classList: { add() {}, remove() {}, toggle() {} },
@@ -127,6 +132,8 @@ async function exercisePhoneAssignment({ initialAssignment, actualAssignment, in
     : selector === '[data-save]' ? saveButton
       : selector === '[data-row-status]' ? rowStatus
         : null;
+  const session = { token: 'synthetic', expires_at: new Date(Date.now() + 60000).toISOString(),
+    credential_id: 'test-credential', manager_id: 'test-manager', device_id: 'test-browser' };
   const sandbox = {
     console,
     Date,
@@ -141,12 +148,16 @@ async function exercisePhoneAssignment({ initialAssignment, actualAssignment, in
       },
     },
     window: {
-      MemphisAuth: { hasPermission: action => canWrite && action === 'write' },
+      addEventListener() {},
+      MemphisAuth: { readSession: () => session, isOpsManager: s => s === session,
+        isCustodialManagementAdmin: s => s === session && canWrite },
       MemphisMobile: {
+        authHeaders: async () => ({ Authorization: 'Bearer synthetic' }),
         requestEnvelope: async (path, options = {}) => {
           if (options.method === 'GET') return { data };
           calls.push({ path, options });
           const body = options.body || {};
+          assert.equal(body.expected_assignment_epoch, 7);
           if (!Object.prototype.hasOwnProperty.call(body, 'expected_current_employee_id')) throw new Error('expected assignment is required');
           if (body.expected_current_employee_id !== actualAssignment) throw new Error('This phone assignment changed. Refresh and try again.');
           return { data: { employee: employees.find((employee) => employee.id === body.employee_id) || null } };

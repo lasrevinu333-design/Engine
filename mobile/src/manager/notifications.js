@@ -162,24 +162,51 @@ async function save(event) {
   } catch (error) { setStatus(saveStatus, error.message, 'error'); }
   finally { saving = false; updateControls(); }
 }
+let activeTest = null;
+function confirmReceipt(test) {
+  test.received = true;
+  setStatus(testStatus, 'Test received on this phone.', 'ok');
+}
 async function sendTest() {
+  if (testButton.disabled) return;
   testButton.disabled = true;
+  const test = { id: null, earlyReceipts: new Set(), received: false };
+  activeTest = test;
   setStatus(testStatus, 'Registering this phone and sending a real test…', 'info');
   try {
     const registration = await ensurePushRegistration({ requestPermission: true });
     if (registration.receive !== 'granted') throw new Error('Notification permission is required.');
-    const delivery = await managerNotificationRequest('/manager-notifications-api/test', { method: 'POST', body: {} });
-    const sent = Number(delivery?.delivery?.sent ?? delivery?.sent ?? 0);
-    setStatus(testStatus, sent > 0
+    const result = await managerNotificationRequest('/manager-notifications-api/test', { method: 'POST', body: {} });
+    test.id = result?.queue?.queue_id || null;
+    if (test.id && test.earlyReceipts.has(test.id)) {
+      confirmReceipt(test);
+      return;
+    }
+    const status = test.id && result.delivery?.queue_id === test.id ? result.delivery.status : 'unknown';
+    if (status === 'failed' || status === 'cancelled') {
+      setStatus(testStatus, 'This test could not be delivered.', 'error');
+      return;
+    }
+    if (status === 'unknown' || !['pending', 'leased', 'sent'].includes(status)) {
+      setStatus(testStatus, 'Test submitted. Firebase acceptance and receipt on this phone are unconfirmed.', 'info');
+      return;
+    }
+    const sent = status === 'sent';
+    setStatus(testStatus, sent
       ? 'Sent through Firebase. Waiting for this phone to receive it…'
-      : 'The test was queued. Waiting for delivery…', 'ok');
+      : 'The test was queued. Waiting for delivery…', 'info');
     window.setTimeout(() => {
-      if (/Waiting/.test(testStatus.textContent)) setStatus(testStatus, sent > 0
+      if (activeTest === test && !test.received) setStatus(testStatus, sent
         ? 'Firebase accepted the test. Receipt on this phone is not confirmed; check the notification shade.'
         : 'The test is queued. Delivery to this phone is not confirmed.', 'info');
     }, 4500);
-  } catch (error) { setStatus(testStatus, error.message, 'error'); }
-  finally { testButton.disabled = false; }
+  } catch (error) {
+    activeTest = null;
+    setStatus(testStatus, error.message, 'error');
+  } finally {
+    test.earlyReceipts = null;
+    testButton.disabled = false;
+  }
 }
 
 events.addEventListener('change', updateEventOptions);
@@ -187,8 +214,14 @@ enableDevice.addEventListener('click', () => { void enable(); });
 testButton.addEventListener('click', () => { void sendTest(); });
 form.addEventListener('submit', (event) => { void save(event); });
 window.addEventListener('memphis:notification-received', (event) => {
-  const title = String(event.detail?.notification?.title || '').trim();
-  setStatus(testStatus, title ? `Received on this phone: ${title}` : 'Test received on this phone.', 'ok');
+  const test = activeTest;
+  const data = event.detail?.notification?.data;
+  if (!test || data?.kind !== 'test' || typeof data.queue_id !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(data.queue_id)) return;
+  if (test.id === data.queue_id) confirmReceipt(test);
+  else if (test.earlyReceipts) {
+    if (test.earlyReceipts.size >= 32) test.earlyReceipts.delete(test.earlyReceipts.values().next().value);
+    test.earlyReceipts.add(data.queue_id);
+  }
 });
 retryLoad.addEventListener('click', () => { void load(); });
 updateControls();

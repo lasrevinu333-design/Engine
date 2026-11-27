@@ -1628,6 +1628,19 @@
       ]
     },
     {
+      "path": "scripts/manager-test-notification-receipt-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Exercise manager test notification receipts with an isolated provider and phone event fixture",
+      "invocations": [
+        {
+          "entry": "scripts/manager-test-notification-receipt-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
       "path": "scripts/manager-ticket-actor-contract-tests.mjs",
       "role": "standalone-contract",
       "reason": "Declared current repository invocation; prerequisites are checked before any test child starts",
