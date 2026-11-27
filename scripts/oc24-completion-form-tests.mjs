@@ -13,9 +13,9 @@ async function fixture(kind,outcome,overrides={}){
  const handlers={},nodes={},effects=[];let submitted=null,html='';
  const values={work_result:[outcome],attention_needed:['yes'],services:outcome==='details'?['Sweep the floor']:[],services_other:[''],issues:['Sink issue'],note:['Drain leaks'],out_of_order_signed:['Yes'],out_of_order_details:['Sink one'],...overrides};
  const full={get checked(){return values.services.includes('Full cleaning services')},set checked(v){values.services=values.services.filter(x=>x!=='Full cleaning services');if(v)values.services.unshift('Full cleaning services');}};
- const retained={get checked(){return values.retained_check_only?.[0]==='yes'},set checked(v){values.retained_check_only=v?['yes']:[];}};
+ const retained={get checked(){return values.visit_check_only?.[0]==='yes'},set checked(v){values.visit_check_only=v?['yes']:[];}};
  const control=key=>({get value(){return values[key]?.[0]||''},set value(v){values[key]=[v]}});
- nodes['completion-work-result']=control('work_result');nodes['completion-attention']=control('attention_needed');nodes['completion-retained-check']=retained;nodes['completion-retained-check-row']={hidden:true};
+ nodes['completion-work-result']=control('work_result');nodes['completion-attention']=control('attention_needed');nodes['completion-check-only']=retained;
  const form={values,querySelector:selector=>selector.includes('name="services"')?full:null,addEventListener:(name,fn)=>{handlers[name]=fn;}};
  const context={currentSessionUuid:'',currentDeviceId:'test-phone',appEl:{set innerHTML(v){html=v;}},
   CONFIG:{FORM_HEADER_IMAGE_URL:'test.png'},RESTROOM_SERVICES:[{title:'Full cleaning services'},{title:'Sweep the floor'}],EXHIBIT_SERVICES:[{title:'Full cleaning services'},{title:'Sweep the floor'}],RESTROOM_ISSUES:['Sink issue'],EXHIBIT_ISSUES:['Sink issue'],
@@ -36,17 +36,26 @@ for(const kind of ['restroom','exhibit'])for(const outcome of ['full','details']
  test(name+' original visible checkbox layout',()=>{assert.match(f.html,/Services Performed/);assert.match(f.html,/name="services"[^>]*value="Full cleaning services"/);assert.match(f.html,/Maintenance Issues Found/);assert.doesNotMatch(f.html,/<section id="completion-(?:details|issues)" hidden|name="work_result"[^>]*type="radio"|Finished cleaning\?|Something needs attention\?/);assert.match(f.html,/Submit Completion/);});
  test(name+' no photo acquisition or new payload',()=>{assert.doesNotMatch(f.html,/type=["']file["']|getUserMedia/i);assert.equal(Object.hasOwn(f.submitted,'image_attachment'),false);});
  if(kind==='restroom')test(name+' out-of-order retained',()=>assert.equal(f.submitted.out_of_order_signed,'Yes'));
- test(name+' removed no-cleaning selection for both forms',()=>assert.doesNotMatch(f.html,/name="retained_check_only"|Saved selection: checked—no cleaning needed/));
+ test(name+' offers an explicit check-only visit',()=>assert.match(f.html,/name="visit_check_only"[^>]*value="yes"><label[^>]*>Checked — no cleaning needed/));
 }
 for(const kind of ['restroom','exhibit']){
  const empty=await fixture(kind,'',{services:[],issues:[],out_of_order_signed:['No'],out_of_order_details:['']});await empty.submit();
  test(kind+' no services never submits or invents check-only',()=>{assert.equal(empty.submitted,null);assert.equal(empty.effects.length,0);assert.match(empty.nodes['completion-status'].textContent,/Select at least one/);});
  const mixed=await fixture(kind,'full',{services:['Sweep the floor']});const before=JSON.stringify(mixed.values);await mixed.submit();
  test(kind+' mixed full/individual retained without submission or silent clearing',()=>{assert.equal(mixed.submitted,null);assert.equal(JSON.stringify(mixed.values),before);assert.equal(mixed.effects.length,0);assert.match(mixed.nodes['completion-status'].textContent,/not been cleared/);});
- const savedCheck=await fixture(kind,'checked_no_cleaning_needed',{services:[]});const checkBefore=JSON.stringify(savedCheck.values);await savedCheck.submit();
- test(kind+' legacy draft retained without inventing a service or resubmitting check-only',()=>{assert.equal(savedCheck.submitted,null);assert.equal(JSON.stringify(savedCheck.values),checkBefore);assert.deepEqual(savedCheck.effects,[]);assert.equal(savedCheck.values.work_result[0],'checked_no_cleaning_needed');});
- savedCheck.values.services=['Sweep the floor'];await savedCheck.submit();
- test(kind+' explicit performed service replaces legacy draft outcome',()=>{assert.equal(savedCheck.submitted.work_result,'details');assert.deepEqual(savedCheck.submitted.services_performed,['Sweep the floor']);assert.equal(savedCheck.submitted.note,'Drain leaks');});
+ for(const other of ['', 'Other service']){
+  const conflict=await fixture(kind,'',{visit_check_only:['yes'],services:other?[]:['Sweep the floor'],services_other:[other]});
+  const before=JSON.stringify(conflict.values);await conflict.submit();
+  test(kind+' check-only conflicts retained '+other,()=>{assert.equal(conflict.submitted,null);assert.equal(JSON.stringify(conflict.values),before);assert.equal(conflict.effects.length,0);});
+ }
+ for(const legacy of [false,true]){
+  const checked=await fixture(kind,legacy?'checked_no_cleaning_needed':'',{services:[],visit_check_only:legacy?[]:['yes']});await checked.submit();
+  test(kind+' explicit or restored check-only visit '+legacy,()=>{assert.deepEqual(checked.effects,['save','submit']);assert.equal(checked.submitted.work_result,'checked_no_cleaning_needed');assert.deepEqual(checked.submitted.services_performed,[]);assert.equal(checked.submitted.attention_needed,true);assert.deepEqual(checked.submitted.maintenance_issues_found,['Sink issue']);assert.equal(checked.submitted.note,'Drain leaks');});
+  checked.values.visit_check_only=[];checked.values.services=['Sweep the floor'];await checked.submit();
+  test(kind+' explicitly switching to performed service '+legacy,()=>{assert.equal(checked.submitted.work_result,'details');assert.deepEqual(checked.submitted.services_performed,['Sweep the floor']);});
+ }
+ const noIssue=await fixture(kind,'',{visit_check_only:['yes'],services:[],issues:[],out_of_order_signed:['No'],out_of_order_details:['']});
+ await noIssue.submit();test(kind+' no issue is required for check only',()=>{assert.equal(noIssue.submitted.attention_needed,false);assert.deepEqual(noIssue.submitted.services_performed,[]);});
  const simple=await fixture(kind,'details',{issues:[],out_of_order_signed:['No'],out_of_order_details:[''],note:[''],services_other:['Original other service']});await simple.submit();
  test(kind+' service-only finish derives no issue and preserves other text',()=>{assert.equal(simple.submitted.attention_needed,false);assert.deepEqual(simple.submitted.services_performed,['Sweep the floor','Original other service']);assert.deepEqual(simple.submitted.maintenance_issues_found,[]);});
 }

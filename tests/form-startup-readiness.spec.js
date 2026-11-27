@@ -103,3 +103,35 @@ test('a pending protected cleaning draft prevents default navigation and submits
   expect(await page.evaluate(()=>window.submissions[0])).toMatchObject({session:'fixture-session',answers:{note:'Saved fixture answers'}});
   expect(page.url()).toBe(url);
 });
+
+for(const kind of ['restroom','exhibit']){
+  test(kind+' records an explicit check with issues and keeps conflicting choices for correction',async({page})=>{
+    await localAPI(page,()=>undefined);
+    await page.goto('/index.html?scan_demo=start');
+    await page.evaluate(async kind=>{
+      window.submissions=[];
+      window.saveCompletionDraft=async()=>{};
+      window.restoreCompletionDraft=async()=>{};
+      window.completeSessionMaybeQueued=async(session,answers)=>{
+        window.submissions.push({session,answers});return {status:'pending'};
+      };
+      await renderCompletionForm({sessionUuid:'fixture-session',locationCode:'FIX',deviceId:'fixture-device',
+        formType:kind,locationType:kind,employeeName:'Fixture employee'});
+    },kind);
+    const form=page.locator('#completion-form'),check=form.getByLabel('Checked — no cleaning needed');
+    const submit=form.getByRole('button',{name:'Submit Completion'});
+    await submit.tap();await expect(page.locator('#completion-status')).toContainText('Select at least one');
+    await check.check();const service=form.locator('input[name=services]').first();await service.check();
+    await submit.tap();await expect(page.locator('#completion-status')).toContainText('have not been cleared');
+    await expect(check).toBeChecked();await expect(service).toBeChecked();
+    expect(await page.evaluate(()=>window.submissions)).toEqual([]);
+    await service.uncheck();
+    const issue=form.locator('input[name=issues]').first(),issueName=await issue.inputValue();
+    await issue.check();await form.locator('[name=note]').fill('Fixture maintenance note');
+    await submit.tap();
+    await expect.poll(()=>page.evaluate(()=>window.submissions.length)).toBe(1);
+    expect(await page.evaluate(()=>window.submissions[0])).toMatchObject({session:'fixture-session',
+      answers:{work_result:'checked_no_cleaning_needed',services_performed:[],attention_needed:true,
+        maintenance_issues_found:[issueName],note:'Fixture maintenance note'}});
+  });
+}

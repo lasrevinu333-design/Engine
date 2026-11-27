@@ -240,7 +240,7 @@ assert.match(scan, /Submit Completion/);
 assert.doesNotMatch(scan, /<section id="completion-issues" hidden/);
 assert.match(scan, /hasIssueEvidence/);
 assert.match(scan, /Your answers have not been cleared/);
-assert.doesNotMatch(scan, /Saved selection: checked—no cleaning needed|name="retained_check_only"/);
+assert.match(scan, /name="visit_check_only"[^>]*value="yes"/);
 assert.match(scan, /Saved work must finish sending before new cleaning can start/);
 assert.match(scan, /getSystemSettingsSafe\(\)\{try\{return await rpcOne\("tool_get_system_settings"\)\}catch\{return null\}\}/);
 assert.match(scan, /getActiveEmployeesSafe\(\)\{try\{return await rpcArray\("tool_list_active_employees"\)\}catch\{throw Object\.assign\(new Error\("Active employee list unavailable\."\),\{code:"employee_list_unavailable"\}\)\}\}/);
