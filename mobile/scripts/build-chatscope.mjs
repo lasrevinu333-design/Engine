@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { publishMessengerAssets } from './publish-messenger-assets.mjs';
 import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
@@ -59,7 +59,6 @@ if (result.outputFiles.length !== expectedOutputs.size
     || result.outputFiles.some((file) => !expectedOutputs.has(resolve(file.path)))) {
   throw new Error('ChatScope must generate both fixed JS and CSS assets before replacement.');
 }
-await mkdir(dirname(outputJs), { recursive: true });
-for (const file of result.outputFiles) await writeFile(file.path, file.contents);
+await publishMessengerAssets(repoRoot, result.outputFiles);
 
 console.log(`Built ${outputJs} and ${outputCss}`);

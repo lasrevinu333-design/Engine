@@ -29,7 +29,7 @@ function currentBinding(w, now) {
   // Original in-memory references only. No token/session serialization to
   // storage, UI, telemetry or a caller-selected identity/URL.
   return { manager: s.manager_id, credential: s.credential_id, device: s.device_id,
-    token: s.token, expires: s.expires_at, mode: s.auth_mode,
+    token: s.token, expires: s.expires_at, mode: s.auth_mode, claimed:s.claimed_manager_id||null,
     canCorrect: s.read_only === false && plain(s.permissions) && (s.permissions.owner === true || w.MemphisAuth.isCustodialManagementAdmin?.(s) === true) };
 }
 const same = (a, b) => !!a && !!b && Object.keys(a).every(key => a[key] === b[key]);
@@ -53,9 +53,43 @@ export function createManagerHeldReviewPage({ window: w = globalThis, document: 
     generation = 0, requestSequence = 0, guard = null;
   let activeCorrectionApi = correctionApi;
   const correctionControllers = new Map();
+  let savedOutcomeOwner = null;
+  const savedOutcomes = new Map();
+  function rememberOutcomes() {
+    if (!owner || !same(owner,currentBinding(w,now()))) return;
+    for (const recovery of savedOutcomes.values()) recovery.suspend();
+    for (const [id,local] of correctionControllers) {
+      const read=local.retainOutcomeReader();
+      if(read){savedOutcomeOwner=owner;savedOutcomes.set(id,read);}
+    }
+  }
+  function forgetOutcomes(){savedOutcomes.clear();savedOutcomeOwner=null;}
+  function renderSavedOutcomes(){
+    clearRows();refreshButton.disabled=true;
+    range.textContent='Check the previous confirmation before reviewing another event.';
+    for(const [id,read] of savedOutcomes){
+      const button=d.createElement('button');button.type='button';button.textContent='Check saved outcome';
+      button.addEventListener('click',async()=>{
+        if(button.disabled||!current()||!same(savedOutcomeOwner,owner)||savedOutcomes.get(id)!==read)return;
+        const attempt=generation;
+        button.disabled=true;
+        try {
+          const result=await read.check();
+          if(attempt!==generation||!current()||savedOutcomes.get(id)!==read)return;
+          if(result){
+            savedOutcomes.delete(id);
+            if(savedOutcomes.size)renderSavedOutcomes();
+            else{forgetOutcomes();clearRows();refreshButton.disabled=false;range.textContent='The previous correction was accepted.';}
+          } else range.textContent='The saved outcome is still pending. Check again before making another correction.';
+        } catch {if(attempt===generation&&current())range.textContent='The saved outcome could not be confirmed.';}
+        finally{button.disabled=false;}
+      });
+      content.append(button);
+    }
+  }
   const unresolvedCorrection = () => [...correctionControllers.values()].some(local => ['CONFIRM_PENDING', 'STATUS_PENDING', 'OUTCOME_UNKNOWN'].includes(local.getState()));
   function syncNavigation() {
-    const unresolved = unresolvedCorrection();
+    const unresolved = savedOutcomes.size>0 || unresolvedCorrection();
     refreshButton.disabled = authPending || unresolved;
     nextButton.disabled = unresolved || !page?.next_cursor;
   }
@@ -193,7 +227,7 @@ export function createManagerHeldReviewPage({ window: w = globalThis, document: 
   function abortRequests() { for (const request of requests) request.abort.abort(); }
   function clearGuard() { if (guard !== null) w.clearInterval(guard); guard = null; }
   function withdraw() {
-    page = null; nextButton.disabled = true; abortRequests(); controller?.withdrawAuth(); owner = null; clearGuard();
+    forgetOutcomes();page = null; nextButton.disabled = true; abortRequests(); controller?.withdrawAuth(); owner = null; clearGuard();
     if (native(w)) { panel.hidden = true; clearRows(); } else if (!closed && !suspended) {
       panel.hidden = false; range.textContent = 'Return to the Map if manager access cannot be re-established.';
     }
@@ -270,19 +304,21 @@ export function createManagerHeldReviewPage({ window: w = globalThis, document: 
       await bounded(w.MemphisAuth?.requireOpsManagerSession?.({ interactive: false, redirect: false, throwOnFailure: true, forceRefresh: true }), abort.signal);
       if (closed || suspended || d.hidden || attempt !== generation || native(w)) return false;
       owner = currentBinding(w, now());
-      if (!owner) throw denied();
+      if (!owner) { forgetOutcomes();throw denied(); }
+      if (savedOutcomeOwner && !same(savedOutcomeOwner,owner))forgetOutcomes();
       activeCorrectionApi = correctionApi || makeCorrectionApi();
       controller = createManagerHeldReviewController({ readPage, setHtml: html => { if (attempt === generation) render(html); } });
       if (guard === null) guard = w.setInterval(() => { if (owner && !same(owner, currentBinding(w, now()))) withdraw(); }, 1000);
+      if (savedOutcomes.size) { renderSavedOutcomes(); return true; }
       await controller.load(); return !!owner;
     } catch {
       if (attempt === generation && !closed && !suspended) { clearRows(); range.textContent = 'Current manager access is required. Return to the Map and sign in normally.'; }
       return false;
-    } finally { w.clearTimeout(request.timer); requests.delete(request); authPending = false; if (!closed) syncNavigation(); }
+    } finally { w.clearTimeout(request.timer); requests.delete(request); if(attempt===generation){authPending = false; if (!closed) syncNavigation();} }
   }
   async function next() { if (current() && page?.next_cursor && !nextButton.disabled) await controller.next(page.next_cursor); }
   function stop() {
-    if (closed) return; closed = true; generation++; abortRequests(); controller?.withdrawAuth(); owner = controller = null; correctionControllers.clear();
+    if (closed) return; forgetOutcomes(); closed = true; generation++; abortRequests(); controller?.withdrawAuth(); owner = controller = null; correctionControllers.clear();
     clearGuard();
     for (const [target, type, fn] of listeners) target?.removeEventListener?.(type, fn);
     listeners.length = 0; clearRows(); panel.hidden = true;
@@ -293,10 +329,10 @@ export function createManagerHeldReviewPage({ window: w = globalThis, document: 
   listen(w, 'offline', withdraw);
   listen(w, 'memphis:custodial-security-state', () => { if (native(w) || (owner && !same(owner, currentBinding(w, now())))) withdraw(); });
   listen(d, 'visibilitychange', () => {
-    if (d.hidden) { abortRequests(); controller?.withdrawAuth(); owner = null; clearGuard(); clearRows(); panel.hidden = true; }
-    else if (!closed && !suspended && !native(w)) { panel.hidden = false; range.textContent = 'Reviews were hidden. Recheck manager access to read them again.'; }
+    if (d.hidden) { rememberOutcomes();generation++;authPending=false;abortRequests(); controller?.withdrawAuth(); owner = null; clearGuard(); clearRows(); panel.hidden = true; }
+    else if (!closed && !suspended && !native(w)) { panel.hidden = false; if(savedOutcomes.size)void init(); else range.textContent = 'Reviews were hidden. Recheck manager access to read them again.'; }
   });
-  listen(w, 'pagehide', event => { if (!event.persisted) return stop(); suspended = true; generation++; abortRequests(); controller?.withdrawAuth(); owner = controller = null; clearGuard(); clearRows(); panel.hidden = true; });
+  listen(w, 'pagehide', event => { if (!event.persisted) return stop(); rememberOutcomes();suspended = true;authPending=false; generation++; abortRequests(); controller?.withdrawAuth(); owner = controller = null; clearGuard(); clearRows(); panel.hidden = true; });
   listen(w, 'pageshow', event => { if (event.persisted && !closed) { suspended = false; void init(); } });
   return Object.freeze({ init, next, stop });
 }

@@ -107,7 +107,7 @@ assert.doesNotMatch(access,/custodial-leadership-api|clearSession|revoke|enrollm
 assert.doesNotMatch(access,/Generate Personal Code|data-code-manager|managers\/.*enrollment-code|one_time_code|QRCode|ops_pairing_token/);
 assert.doesNotMatch(access,/type="password"|localStorage\.[gs]etItem\([^)]*(passcode|manager)/i);
 assert.match(hub,/ops-hub\.js/);assert.match(hubController,/Named manager enrollment required/);assert.match(hubController,/ops-manager-hub\.html/);
-assert.match(hubController,/hasRole\('CUSTODIAL_MANAGER'/);assert.match(hubController,/hasRole\('SECURITY_ADMIN'/);assert.match(hubController,/isCustodialManagementAdmin/);assert.match(hubController,/manager_display_name/);assert.match(hubController,/Leadership management.*self-asserted name/);
+assert.match(hubController,/hasRole\('CUSTODIAL_MANAGER'/);assert.match(hubController,/hasRole\('SECURITY_ADMIN'/);assert.match(hubController,/isCustodialManagementAdmin/);assert.match(hubController,/manager_display_name/);assert.match(hubController,/leadership\?session\.claimed_manager_display_name:session\.manager_display_name/);assert.match(hubController,/leadership\?"Manager access"/);
 assert.doesNotMatch(hub+hubController,/consumeSharedEnrollmentPasscode|shared enrollment passcode/i);
 // Legacy employee/security-password behavior remains present. Verified cohort
 // managers must instead consume the real security-session scope; no UI bypass.

@@ -109,6 +109,17 @@ await check('actual toolbar fragment always offers guarded New in either layout'
   assert.ok(button,'New must remain visible with a selected conversation');assert.equal(Boolean(button.props.disabled),blocked);if(!blocked){button.props.onClick();assert.equal(opened,1);}
  }
 });
+await check('human groups keep their own titles and only system markers identify the retired room or assistant',async()=>{
+ const start=source.indexOf('function isMemphisRow'),end=source.indexOf('function normalizedThread',start);
+ const c=vm.createContext({RETIRED_KEY:'ops_manager_shared_chat_v1'});
+ vm.runInContext(source.slice(start,end),c);
+ for(const title of ['Memphis','Memphis AI','Operations Leadership briefing','Ops Manager Chat']){
+   assert.equal(c.isMemphisRow({thread_type:'group',title}),false);
+   assert.equal(c.isRetiredThread({thread_type:'group',title}),false);
+ }
+ assert.equal(c.isMemphisRow({thread_type:'bot'}),true);assert.equal(c.isMemphisRow({has_memphis_bot:true}),true);
+ assert.equal(c.isRetiredThread({system_key:'ops_manager_shared_chat_v1'}),true);
+});
 await check('identity annotations are removed from names, participant lists and explicit roles only',async()=>{
  const a=source.indexOf('function displayName('),b=source.indexOf('function isMemphis(thread)',a),c={RETIRED_KEY:'retired',RETIRED_TITLE:/^retired$/};vm.createContext(c);vm.runInContext(source.slice(a,b)+'\nglobalThis.helpers={displayName,roleTitle,normalizedThread};',c);
  assert.equal(c.helpers.roleTitle({role_title:'Custodial leadership (shared PIN)'}),'Custodial leadership');

@@ -14,6 +14,7 @@ const context={Date:class extends Date{constructor(...args){super(...(args.lengt
   document:{getElementById:element,addEventListener(){}},window:{MemphisMobile:{deviceId:()=> 'KIOSK_08'},addEventListener(){}},
   localStorage:{getItem:()=>null},fetch:async()=>{throw Error('isolated');},setTimeout:()=>1,clearTimeout(){},setInterval:()=>2,clearInterval(){}};
 vm.createContext(context);
+vm.runInContext(readFileSync(new URL('../memphis-recurring-schedule-target.js',import.meta.url),'utf8'),context);
 vm.runInContext(inline.replace("els.retry.addEventListener",'globalThis.scheduleTest={currentItems,details,zooWideNow,displayRows};els.retry.addEventListener'),context);
 const names=data=>Array.from(context.scheduleTest.currentItems(data),row=>row.name);
 const day={service_date:'2026-09-21',employee_id:employee,projection_id:projection,current_items:fixtures};

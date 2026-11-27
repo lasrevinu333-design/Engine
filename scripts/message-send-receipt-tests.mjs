@@ -1395,8 +1395,8 @@ async function mutationOwnerCases(){
  const P={schema_version:'custodial-protected-principal.v1',device_id:'KIOSK_02',employee_id:OTHER,credential_id:M,credential_operation_id:T,assignment_epoch:7,installation_seal:'synthetic-installation-seal',enrolled_at:'2026-10-12T00:00:00Z'};
  const observations=[];
  if(process.argv.includes('--mutation-owner-controls-only')){
-  const menuStart=source.indexOf('deleteRecoveries.filter(recovery => !recovery.originalOwnerHeld)'),menuExpression=source.slice(menuStart,menuStart+'deleteRecoveries.filter(recovery => !recovery.originalOwnerHeld)'.length);
-  const menuScope=vm.createContext({deleteRecoveries:[{key:'held',originalOwnerHeld:true},{key:'approved-manager'}]});
+  const menuStart=source.indexOf('deleteRecoveries.filter(recovery => !recovery.originalOwnerHeld && ownsSavedManagerDeletion(recovery.key, recovery.raw, identity, currentDeviceId))'),menuExpression=source.slice(menuStart,menuStart+'deleteRecoveries.filter(recovery => !recovery.originalOwnerHeld && ownsSavedManagerDeletion(recovery.key, recovery.raw, identity, currentDeviceId))'.length);
+  const menuScope=vm.createContext({identity:{},currentDeviceId:P.device_id,ownsSavedManagerDeletion:key=>key==='approved-manager',deleteRecoveries:[{key:'held',originalOwnerHeld:true},{key:'approved-manager'}]});
   const visible=vm.runInContext(menuExpression,menuScope);assert.equal(visible.length,1);assert.equal(visible[0].key,'approved-manager');
   const start=source.indexOf('  const discardDeleteRecovery = useCallback'),end=source.indexOf('\n  const deleteThread =',start),saved=new Map([['mz_chatscope_delete_outbox:'+M,'original']]);let effects=0;
   const scope=vm.createContext({EMPLOYEE_CONTEXT:false,useCallback:fn=>fn,currentDeviceId:P.device_id,identityRef:{current:null},accessEpoch:{current:1},mounted:{current:true},window:{MemphisCustodialSecurity:{native:true,mutateProtectedWork:async fn=>{effects++;return fn();}}},confirm:()=>{effects++;return true;},localStorage:{getItem:k=>saved.get(k),removeItem:k=>saved.delete(k)},setDeleteRecoveries:()=>{},setNotice:()=>{}});

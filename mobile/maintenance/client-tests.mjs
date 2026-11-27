@@ -80,7 +80,18 @@ unknown=true;checked=false;calls.length=0;await activateOperation(op,dependencie
 check('USB loss reports unknown without a new operation',()=>{assert.equal(calls.find(c=>c.url.endsWith('/delivery')).opts.body.outcome,'delivery_unknown');assert.ok(calls.every(c=>c.url.includes(op)));});
 let sends=0;await assert.rejects(()=>activateOperation(op,{...dependencies,preflightFn:()=>{throw Error('preflight fails');},request:async(...args)=>{if(args[0].endsWith('/claim'))sends++;return request(...args);}}));
 check('failed preflight never claims secret',()=>assert.equal(sends,0));
-const httpCalls=[];const fetcher=async(url,options)=>{httpCalls.push({url,options});return{ok:true,text:async()=>JSON.stringify({ok:true,data:{session}}),headers:{getSetCookie:()=>[]}};};
+const replyPath = '/auth-api/session?access_level=full_access';
+const fromResponse = response => apiRequest(replyPath,{device:station,fetcher:async()=>response});
+const exact = JSON.stringify({ok:true,data:{note:'é'}}).padEnd(65535);
+assert.equal((await fromResponse(new Response(exact))).data.note,'é');
+for (const advertised of [false,true]) {
+ let cancelled=false;
+ const body=new ReadableStream({pull(controller){controller.enqueue(new Uint8Array(32769));},cancel(){cancelled=true;}});
+ await assert.rejects(fromResponse(new Response(body,{headers:advertised?{'content-length':'70000'}:{}})),/maintenance_network_or_response_unavailable/);
+ assert.equal(cancelled,true);
+}
+await assert.rejects(fromResponse(new Response(new Uint8Array([255]))),/maintenance_network_or_response_unavailable/);
+const httpCalls=[];const fetcher=async(url,options)=>{httpCalls.push({url,options});return new Response(JSON.stringify({ok:true,data:{session}}));};
 await apiRequest('/auth-api/session?access_level=full_access',{device:station,trust:`memphis_ops_trust=${session.credential_id}.${token}`,fetcher});
 await apiRequest('/custodial-admin-api/assigned-activation-operations/'+op+'/claim',{device:station,session,body:{client_version:CLIENT},fetcher});
 check('cookie only to fixed HTTPS session route',()=>{assert.equal(httpCalls[0].url,API+'/auth-api/session?access_level=full_access');assert.equal(httpCalls[0].options.redirect,'error');});

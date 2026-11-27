@@ -31,9 +31,9 @@ assert.equal(releaseManifest.api_contract_versions.feedback, 'feedback.v3.enroll
 // Owner authorized the full operational read-only link on November 9.
 assert.match(viewerHtml,/id="dashboard-map"/);
 assert.match(viewerHtml,/id="operations-board"/);
-assert.match(viewerHtml,/id="public-schedule"/);
+assert.match(viewerHtml,/id="public-dashboard"/);
 assert.match(viewerScript,/read\('\/viewer-api\/summary'\)/);
-assert.match(viewerScript,/read\('\/viewer-api\/schedule\?service_date='/);
+assert.doesNotMatch(viewerScript,/\/schedule-api\/|\/viewer-api\/schedule/);
 assert.match(viewerScript,/method:'GET',credentials:'omit'/);
 assert.doesNotMatch(viewerHtml, /Feedback|<form|<textarea|type=["']submit["']|memphis-auth\.js/i);
 assert.doesNotMatch(viewerScript, /feedback-api\/submit|method\s*:\s*["']POST["']/i);

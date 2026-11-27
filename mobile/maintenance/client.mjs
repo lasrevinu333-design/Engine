@@ -127,7 +127,26 @@ export async function apiRequest(pathname,{body,session,trust,device,fetcher=fet
  if(body)headers['Content-Type']='application/json';
  let response,payload;
  try{response=await fetcher(API+pathname,{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined,redirect:'error',signal:AbortSignal.timeout(20000)});
-  const text=await response.text();if(text.length>65536)fail('maintenance_response_too_large');payload=JSON.parse(text);
+  const limit = 65536;
+  const reader = response.body.getReader();
+  const bytes = new Uint8Array(limit);
+  let used = 0;
+  try {
+   if (Number(response.headers.get('content-length')) > limit) throw Error('response too large');
+   while (true) {
+    const {value, done} = await reader.read();
+    if (done) break;
+    if (value.byteLength > limit - used) throw Error('response too large');
+    bytes.set(value, used);
+    used += value.byteLength;
+   }
+  } catch (error) {
+   await reader.cancel().catch(() => {});
+   throw error;
+  } finally {
+   reader.releaseLock();
+  }
+  payload = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(bytes.subarray(0, used)));
  }catch{fail('maintenance_network_or_response_unavailable');}
  if(!response.ok||payload?.ok!==true||!payload.data||typeof payload.data!=='object')fail('maintenance_request_rejected');
  return{data:payload.data,cookies:response.headers.getSetCookie?.()||[]};

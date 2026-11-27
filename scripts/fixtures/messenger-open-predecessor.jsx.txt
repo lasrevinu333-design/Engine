@@ -1,0 +1,2 @@
+onCreated={async (id,assertCurrent,retireOriginal) => { assertCurrent(); const rows = await loadThreads({ preferId:id, assertCurrent }); assertCurrent(); if (retireOriginal) { if (!rows.some(row => row.id === id && row.type === 'group')) throw new Error('confirmed group is not currently available'); await retireOriginal(); assertCurrent(); } selectThread(id); setNewConversation(false); }} />}
+{accessBlocked && <button className="mz-button mz-reconnect" type="button" onClick={() => window.location.reload()}>Reopen Messages</button>}

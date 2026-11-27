@@ -20,6 +20,16 @@ for(const mode of ['http401','http403','http503','network']){
  const context=vm.createContext({window,document:{documentElement:node('html'),querySelector:node,createElement:()=>new Element(),addEventListener(k,f){docs.set(k,f)}},localStorage,navigator:window.navigator,fetch,URL,AbortSignal,Date:Clock,Intl,console,setTimeout,clearTimeout,requestAnimationFrame:fn=>fn(),indexedDB:{open(){throw Error('must not open absent synthetic store')},databases:async()=>[]},crypto:{randomUUID:()=>id(99)}});
  vm.runInContext(readFileSync(root+'/memphis-auth.js','utf8'),context);vm.runInContext(readFileSync(root+'/gemini-console.js','utf8').replace(/\}\)\(\);\s*$/, 'window.__denialTest={selectConversation};})();'),context);await new Promise(r=>setImmediate(r));
  assert.equal(node('#app').hidden,false);assert.match(node('#transcript').text,/SYNTHETIC_PRIVATE_TRANSCRIPT/);
+ const readsBefore=requests.length;
+ events.get('pagehide')({persisted:true});
+ assert.equal(node('#app').hidden,true);
+ assert.equal(node('#transcript').text.includes('SYNTHETIC_PRIVATE_TRANSCRIPT'),false);
+ events.get('pageshow')({persisted:true});
+ await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
+ assert.equal(node('#app').hidden,false);
+ assert.match(node('#transcript').text,/SYNTHETIC_PRIVATE_TRANSCRIPT/);
+ assert.ok(requests.slice(readsBefore).some(x=>x.path.endsWith('/messages')));
+ assert.equal(requests.filter(x=>x.path.startsWith('/gemini-api/')&&x.method!=='GET').length,0);
  denied=true;await window.__denialTest.selectConversation(id(5)).catch(()=>{});await new Promise(r=>setImmediate(r));
  const r={root,mode,actual_auth:true,actual_console:true,authoritative_http_denial:true,retained_local_session:!!window.MemphisAuth.readSession(),synthetic_records_only:true,transcript_retained:node('#transcript').text.includes('SYNTHETIC_PRIVATE_TRANSCRIPT'),draft_retained:node('#message-input').value.includes('SYNTHETIC_PRIVATE_DRAFT'),app_visible:node('#app').hidden===false,console_writes:requests.filter(x=>x.path.startsWith('/gemini-api/')&&x.method!=='GET').length};console.log(JSON.stringify(r));results.push(r);
 }

@@ -1,20 +1,20 @@
 // Exact shipped-source callback under inert UI/list dependencies. No message/API action.
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
-import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import vm from 'node:vm';
 const file='mobile/src/chatscope/app.jsx',source=readFileSync(new URL('../'+file,import.meta.url),'utf8');
-const original=execFileSync('git',['show','edd2c2736659457cf7c15a6585cea36ff19f600e:'+file],{cwd:new URL('..',import.meta.url),encoding:'utf8'});
+const original=readFileSync(new URL('./fixtures/messenger-open-predecessor.jsx.txt',import.meta.url),'utf8');
+assert.equal(createHash('sha256').update(original).digest('hex'),'d611bc0ec0641e083353f26556ab203157b866248723a6affafe66fa2a3e68cd');
 function callback(text){const marker='onCreated={async (id,assertCurrent,retireOriginal) => {',at=text.indexOf(marker);assert.ok(at>=0);const end=text.indexOf(' }} />}',at);assert.ok(end>at);return 'async (id,assertCurrent,retireOriginal) => {'+text.slice(at+marker.length,end)+' }';}
 const id='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';
 function deferred(){let resolve;const promise=new Promise(r=>{resolve=r;});return {promise,resolve};}
 async function run(text,{rows=[{id,type:'direct'}],group=false,withdrawAt=0,listFailure=false,delay=false}={}){
- const events=[],retained={thread:{id},messages:[{id:'retained',body:'SYNTHETIC'}],visibility:{hidden_before:'2026-11-01T12:00:00Z'},peerVisibility:{hidden_before:null},deletion:{id:'original',state:'preserved'}};
- const before=JSON.stringify(retained);let checks=0;const gate=deferred(),ctx={Error,Object,loadThreads:async input=>{events.push('list');assert.equal(input.preferId,id);if(delay)await gate.promise;if(listFailure)throw Error('synthetic list refused');return rows;},selectThread:selected=>{assert.equal(selected,id);events.push('select');},setNewConversation:value=>{assert.equal(value,false);events.push('close');}};
+ const events=[];let checks=0;const gate=deferred(),ctx={Error,Object,loadThreads:async input=>{events.push('list');assert.equal(input.preferId,id);if(delay)await gate.promise;if(listFailure)throw Error('synthetic list refused');return rows;},selectThread:selected=>{assert.equal(selected,id);events.push('select');},setNewConversation:value=>{assert.equal(value,false);events.push('close');}};
  const assertCurrent=()=>{checks++;if(withdrawAt&&checks>=withdrawAt)throw Error('original owner withdrawn');};
  vm.createContext(ctx);const fn=vm.runInContext('('+callback(text)+')',ctx);let error;
  const promise=fn(id,assertCurrent,group?async()=>{events.push('retireGroup');}:null).catch(e=>{error=e;});
- if(delay){assert.deepEqual(events,['list']);gate.resolve();}await promise;assert.equal(JSON.stringify(retained),before);
+ if(delay){assert.deepEqual(events,['list']);gate.resolve();}await promise;
  return {events,error,checks};
 }
 const rows=[];let passed=0;
@@ -35,5 +35,5 @@ await check('fixed unavailable guidance is separate from group recovery and raw 
 await check('Reopen Messages still invokes access-recovery reload, not a thread visibility mutation',async()=>{
  const pattern=/\{accessBlocked && <button[^\n]+onClick=\{\(\) => (window\.location\.reload\(\))\}>Reopen Messages<\/button>\}/;const m=pattern.exec(source);assert.ok(m);let reloads=0;vm.runInNewContext(m[1],{window:{location:{reload(){reloads++;}}}});assert.equal(reloads,1);assert.equal(m[0],pattern.exec(original)[0]);
 });
-const result={scope:'Current JSX callback executed with synthetic dependencies; no app bundle/build, mounted browser, API, message, storage or device action',baselineHiddenFalseSuccessReproduced:true,candidatePassed:passed,cases:rows,deletionAndMessagesUnchanged:true,liveFreezeCauseVerified:false,durableThreadReopenFixed:false};
+const result={scope:'Current JSX callback executed with synthetic dependencies; no app bundle/build, mounted browser, API, message, storage or device action',baselineHiddenFalseSuccessReproduced:true,candidatePassed:passed,cases:rows,messageStorageExercised:false,liveFreezeCauseVerified:false,durableThreadReopenFixed:false};
 console.log(JSON.stringify(result,null,2));if(process.env.MZ_PRESENCE_RESULTS)writeFileSync(process.env.MZ_PRESENCE_RESULTS,JSON.stringify(result,null,2)+'\n');

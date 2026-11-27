@@ -85,6 +85,32 @@
       ]
     },
     {
+      "path": "scripts/assigned-phone-location-dashboard-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local assigned phone location dashboard regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/assigned-phone-location-dashboard-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/audit-recovery-regressions-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local audit recovery regressions regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/audit-recovery-regressions-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
       "path": "scripts/audit5-feedback-guest-contract-tests.mjs",
       "role": "standalone-contract",
       "reason": "Declared current repository invocation; prerequisites are checked before any test child starts",
@@ -253,6 +279,19 @@
       ]
     },
     {
+      "path": "scripts/css-distribution-reference-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local css distribution reference regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/css-distribution-reference-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
       "path": "scripts/current-approved-preservation-source-boundary.mjs",
       "role": "imported-support",
       "reason": "Exact new approved-preservation comparison layer for historical source reducers. No runtime, native or release admission; all old pin tables remain unchanged."
@@ -273,6 +312,55 @@
       ]
     },
     {
+      "path": "scripts/current-gps-historical-preservation-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local current gps historical preservation regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/current-gps-historical-preservation-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/current-gps-native-lifecycle-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local current gps native lifecycle regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/current-gps-native-lifecycle-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/current-gps-qualification-gate.mjs",
+      "role": "explicit-tool-or-fixture",
+      "reason": "Aggregation of the separately classified source qualification suites"
+    },
+    {
+      "path": "scripts/current-gps-qualification-source-boundary.mjs",
+      "role": "imported-support",
+      "reason": "Imported module supporting the current current gps qualification source boundary checks"
+    },
+    {
+      "path": "scripts/current-gps-source-qualification-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local current gps source qualification regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/current-gps-source-qualification-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
       "path": "scripts/current-provider-comparison-source-boundary.mjs",
       "role": "imported-support",
       "reason": "Imported source-bound fixture or comparison helper; no standalone execution"
@@ -284,6 +372,19 @@
       "invocations": [
         {
           "entry": "scripts/current-provider-comparison-source-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/current-roster-view-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local current roster view regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/current-roster-view-tests.mjs",
           "args": [],
           "cwd": ".",
           "requires": []
@@ -496,12 +597,38 @@
       ]
     },
     {
+      "path": "scripts/custodial-owner-firebase-input-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local custodial owner firebase input regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/custodial-owner-firebase-input-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
       "path": "scripts/custodial-owner-home-tests.mjs",
       "role": "standalone-contract",
       "reason": "Declared current repository invocation; prerequisites are checked before any test child starts",
       "invocations": [
         {
           "entry": "scripts/custodial-owner-home-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/custodial-phone-presentation-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local custodial phone presentation regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/custodial-phone-presentation-tests.mjs",
           "args": [],
           "cwd": ".",
           "requires": []
@@ -619,6 +746,19 @@
       "invocations": [
         {
           "entry": "scripts/custodian-five-area-release-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/dashboard-loading-state-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local dashboard loading state regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/dashboard-loading-state-tests.mjs",
           "args": [],
           "cwd": ".",
           "requires": []
@@ -782,6 +922,125 @@
       ]
     },
     {
+      "path": "scripts/device-security-lifetime-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local device security lifetime regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/device-security-lifetime-tests.mjs",
+          "args": [
+            ".",
+            "adapter-change"
+          ],
+          "cwd": ".",
+          "requires": []
+        },
+        {
+          "entry": "scripts/device-security-lifetime-tests.mjs",
+          "args": [
+            ".",
+            "code-expiry"
+          ],
+          "cwd": ".",
+          "requires": []
+        },
+        {
+          "entry": "scripts/device-security-lifetime-tests.mjs",
+          "args": [
+            ".",
+            "expiry-timer"
+          ],
+          "cwd": ".",
+          "requires": []
+        },
+        {
+          "entry": "scripts/device-security-lifetime-tests.mjs",
+          "args": [
+            ".",
+            "late-code"
+          ],
+          "cwd": ".",
+          "requires": []
+        },
+        {
+          "entry": "scripts/device-security-lifetime-tests.mjs",
+          "args": [
+            ".",
+            "late-summary"
+          ],
+          "cwd": ".",
+          "requires": []
+        },
+        {
+          "entry": "scripts/device-security-lifetime-tests.mjs",
+          "args": [
+            ".",
+            "pagehide"
+          ],
+          "cwd": ".",
+          "requires": []
+        },
+        {
+          "entry": "scripts/device-security-lifetime-tests.mjs",
+          "args": [
+            ".",
+            "renewal"
+          ],
+          "cwd": ".",
+          "requires": []
+        },
+        {
+          "entry": "scripts/device-security-lifetime-tests.mjs",
+          "args": [
+            ".",
+            "revoke"
+          ],
+          "cwd": ".",
+          "requires": []
+        },
+        {
+          "entry": "scripts/device-security-lifetime-tests.mjs",
+          "args": [
+            ".",
+            "stable"
+          ],
+          "cwd": ".",
+          "requires": []
+        },
+        {
+          "entry": "scripts/device-security-lifetime-tests.mjs",
+          "args": [
+            ".",
+            "successor"
+          ],
+          "cwd": ".",
+          "requires": []
+        },
+        {
+          "entry": "scripts/device-security-lifetime-tests.mjs",
+          "args": [
+            ".",
+            "unlock-expiry"
+          ],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/device-security-unlock-input-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local device security unlock input regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/device-security-unlock-input-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
       "path": "scripts/employee-hub-kiosk-lock-screen-tests.mjs",
       "role": "standalone-contract",
       "reason": "Declared current repository invocation; prerequisites are checked before any test child starts",
@@ -875,17 +1134,17 @@
     {
       "path": "scripts/events-admin-import-ui-tests.mjs",
       "role": "superseded-contract",
-      "reason": "October 5\u20136 owner Events consolidation retired manual Event Input Console and its parser/writer. Historical test bytes retained. Current replacement coverage: retired-events-entry-tests (fixed safe legacy route), shared-events-view-tests (common authorized reader, cancellation, stale/offline), backend shared-events-feed-tests (retired API410 and audience separation), outlook-event-sync-adapter-tests (typed supported source importer). No collector activation or live source acceptance implied."
+      "reason": "October 5–6 owner Events consolidation retired manual Event Input Console and its parser/writer. Historical test bytes retained. Current replacement coverage: retired-events-entry-tests (fixed safe legacy route), shared-events-view-tests (common authorized reader, cancellation, stale/offline), backend shared-events-feed-tests (retired API410 and audience separation), outlook-event-sync-adapter-tests (typed supported source importer). No collector activation or live source acceptance implied."
     },
     {
       "path": "scripts/events-admin-parser-regression-tests.mjs",
       "role": "superseded-contract",
-      "reason": "October 5\u20136 owner Events consolidation retired manual Event Input Console and its parser/writer. Historical test bytes retained. Current replacement coverage: retired-events-entry-tests (fixed safe legacy route), shared-events-view-tests (common authorized reader, cancellation, stale/offline), backend shared-events-feed-tests (retired API410 and audience separation), outlook-event-sync-adapter-tests (typed supported source importer). No collector activation or live source acceptance implied."
+      "reason": "October 5–6 owner Events consolidation retired manual Event Input Console and its parser/writer. Historical test bytes retained. Current replacement coverage: retired-events-entry-tests (fixed safe legacy route), shared-events-view-tests (common authorized reader, cancellation, stale/offline), backend shared-events-feed-tests (retired API410 and audience separation), outlook-event-sync-adapter-tests (typed supported source importer). No collector activation or live source acceptance implied."
     },
     {
       "path": "scripts/events-admin-source-evidence-tests.mjs",
       "role": "superseded-contract",
-      "reason": "October 5\u20136 owner Events consolidation retired manual Event Input Console and its parser/writer. Historical test bytes retained. Current replacement coverage: retired-events-entry-tests (fixed safe legacy route), shared-events-view-tests (common authorized reader, cancellation, stale/offline), backend shared-events-feed-tests (retired API410 and audience separation), outlook-event-sync-adapter-tests (typed supported source importer). No collector activation or live source acceptance implied."
+      "reason": "October 5–6 owner Events consolidation retired manual Event Input Console and its parser/writer. Historical test bytes retained. Current replacement coverage: retired-events-entry-tests (fixed safe legacy route), shared-events-view-tests (common authorized reader, cancellation, stale/offline), backend shared-events-feed-tests (retired API410 and audience separation), outlook-event-sync-adapter-tests (typed supported source importer). No collector activation or live source acceptance implied."
     },
     {
       "path": "scripts/feedback-authority-frontend-contract-tests.mjs",
@@ -984,6 +1243,32 @@
       "reason": "validates the complete explicit top-level script role inventory and prints only standalone contracts"
     },
     {
+      "path": "scripts/gemini-attachment-removal-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local gemini attachment removal regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/gemini-attachment-removal-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/gemini-cancellation-receipt-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local gemini cancellation receipt regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/gemini-cancellation-receipt-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
       "path": "scripts/gemini-console-source-contract-tests.mjs",
       "role": "standalone-contract",
       "reason": "Declared current repository invocation; prerequisites are checked before any test child starts",
@@ -991,6 +1276,128 @@
         {
           "entry": "scripts/gemini-console-source-contract-tests.mjs",
           "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/gemini-delayed-actions-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local gemini delayed actions regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/gemini-delayed-actions-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/gemini-denial-page-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local gemini denial page regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/gemini-denial-page-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/gemini-denial-withdrawal-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local gemini denial withdrawal regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/gemini-denial-withdrawal-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/gemini-immediate-withdrawal-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local gemini immediate withdrawal regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/gemini-immediate-withdrawal-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/gemini-protected-idb-fixture.mjs",
+      "role": "imported-support",
+      "reason": "Imported module supporting the current gemini protected idb fixture checks"
+    },
+    {
+      "path": "scripts/gemini-settled-auth-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local gemini settled auth regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/gemini-settled-auth-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/gemini-stream-denial-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local gemini stream denial regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/gemini-stream-denial-tests.mjs",
+          "args": [
+            ".",
+            "success"
+          ],
+          "cwd": ".",
+          "requires": []
+        },
+        {
+          "entry": "scripts/gemini-stream-denial-tests.mjs",
+          "args": [
+            ".",
+            "401"
+          ],
+          "cwd": ".",
+          "requires": []
+        },
+        {
+          "entry": "scripts/gemini-stream-denial-tests.mjs",
+          "args": [
+            ".",
+            "403"
+          ],
+          "cwd": ".",
+          "requires": []
+        },
+        {
+          "entry": "scripts/gemini-stream-denial-tests.mjs",
+          "args": [
+            ".",
+            "503"
+          ],
+          "cwd": ".",
+          "requires": []
+        },
+        {
+          "entry": "scripts/gemini-stream-denial-tests.mjs",
+          "args": [
+            ".",
+            "network"
+          ],
           "cwd": ".",
           "requires": []
         }
@@ -1335,6 +1742,51 @@
       ]
     },
     {
+      "path": "scripts/insights-actual-manager-bridge-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local insights actual manager bridge regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/insights-actual-manager-bridge-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": [],
+          "node_args": [
+            "--experimental-vm-modules"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "scripts/insights-manager-immediate-withdrawal-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local insights manager immediate withdrawal regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/insights-manager-immediate-withdrawal-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": [],
+          "node_args": [
+            "--experimental-vm-modules"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "scripts/insights-session-withdrawal-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local insights session withdrawal regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/insights-session-withdrawal-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
       "path": "scripts/integration-boundary-tests.mjs",
       "role": "standalone-contract",
       "reason": "Declared current repository invocation; prerequisites are checked before any test child starts",
@@ -1528,6 +1980,19 @@
       "invocations": [
         {
           "entry": "scripts/manager-passwordless-access-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/manager-phone-perimeter-rendered-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local manager phone perimeter rendered regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/manager-phone-perimeter-rendered-tests.mjs",
           "args": [],
           "cwd": ".",
           "requires": []
@@ -1781,6 +2246,32 @@
       ]
     },
     {
+      "path": "scripts/messenger-direct-create-lifecycle-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local messenger direct create lifecycle regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/messenger-direct-create-lifecycle-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/messenger-direct-mounted-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local messenger direct mounted regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/messenger-direct-mounted-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
       "path": "scripts/messenger-history-integration-tests.mjs",
       "role": "standalone-contract",
       "reason": "Sealed F04/F22 regression: current Messenger CSRF and retained history, with synthetic actor/thread race coverage.",
@@ -1820,12 +2311,53 @@
       ]
     },
     {
+      "path": "scripts/messenger-new-conversation-presence-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local messenger new conversation presence regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/messenger-new-conversation-presence-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": [
+            "scripts/fixtures/messenger-open-predecessor.jsx.txt"
+          ]
+        }
+      ]
+    },
+    {
       "path": "scripts/messenger-read-retirement-cas-tests.mjs",
       "role": "standalone-contract",
       "reason": "Declared current repository invocation; prerequisites are checked before any test child starts",
       "invocations": [
         {
           "entry": "scripts/messenger-read-retirement-cas-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/messenger-selection-race-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local messenger selection race regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/messenger-selection-race-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/messenger-session-renewal-browser-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local messenger session renewal browser regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/messenger-session-renewal-browser-tests.mjs",
           "args": [],
           "cwd": ".",
           "requires": []
@@ -2549,6 +3081,19 @@
       ]
     },
     {
+      "path": "scripts/operations-dashboard-rendered-browser-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local operations dashboard rendered browser regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/operations-dashboard-rendered-browser-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
       "path": "scripts/operations-dashboard-tests.mjs",
       "role": "standalone-contract",
       "reason": "Declared current repository invocation; prerequisites are checked before any test child starts",
@@ -2625,6 +3170,45 @@
       ]
     },
     {
+      "path": "scripts/operations-motion-controls-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local operations motion controls regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/operations-motion-controls-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/operations-next-rendered-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local operations next rendered regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/operations-next-rendered-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/operations-next-scheduled-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local operations next scheduled regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/operations-next-scheduled-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
       "path": "scripts/original-inventory-separation-client-tests.mjs",
       "role": "standalone-contract",
       "reason": "Zero-argument entry asserts all20 fixed existing groups are present, then executes each once; selectors are for explicitly scoped local work only",
@@ -2685,6 +3269,19 @@
       "reason": "module imported by its owning contracts, not a standalone test"
     },
     {
+      "path": "scripts/phone-action-session-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local phone action session regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/phone-action-session-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
       "path": "scripts/phone-activation-ui-tests.mjs",
       "role": "standalone-contract",
       "reason": "Declared current repository invocation; prerequisites are checked before any test child starts",
@@ -2698,9 +3295,45 @@
       ]
     },
     {
+      "path": "scripts/phone-immediate-withdrawal-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local phone immediate withdrawal regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/phone-immediate-withdrawal-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/phone-settled-auth-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local phone settled auth regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/phone-settled-auth-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
       "path": "scripts/prepare-core-native-fixture.mjs",
       "role": "explicit-tool-or-fixture",
       "reason": "Explicit fixture preparation or externally supplied audit-packet probe; not an argument-free contract"
+    },
+    {
+      "path": "scripts/proposed-v80-source-qualification-tests.mjs",
+      "role": "explicit-tool-or-fixture",
+      "reason": "Historical v80 proposal with its own review boundary"
+    },
+    {
+      "path": "scripts/proposed-v80-source-qualification.mjs",
+      "role": "explicit-tool-or-fixture",
+      "reason": "Historical v80 proposal with its own review boundary"
     },
     {
       "path": "scripts/protected-browser-admission-tests.mjs",
@@ -2776,6 +3409,19 @@
       "invocations": [
         {
           "entry": "scripts/provider-audio-release-policy-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/provider-best-effort-release-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local provider best effort release regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/provider-best-effort-release-tests.mjs",
           "args": [],
           "cwd": ".",
           "requires": []
@@ -3018,6 +3664,24 @@
       "path": "scripts/provider-no-wake-source-boundary.mjs",
       "role": "imported-support",
       "reason": "module imported by its owning contracts, not a standalone test"
+    },
+    {
+      "path": "scripts/provider-notification-posting-source-boundary.mjs",
+      "role": "imported-support",
+      "reason": "Imported module supporting the current provider notification posting source boundary checks"
+    },
+    {
+      "path": "scripts/provider-notification-posting-source-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local provider notification posting source regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/provider-notification-posting-source-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
     },
     {
       "path": "scripts/provider-registration-contract-tests.mjs",
@@ -3510,12 +4174,64 @@
       "reason": "Explicit fixture preparation or externally supplied audit-packet probe; not an argument-free contract"
     },
     {
+      "path": "scripts/schedule-cross-view-read-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local schedule cross view read regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/schedule-cross-view-read-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
       "path": "scripts/schedule-day-change-retry-tests.mjs",
       "role": "standalone-contract",
       "reason": "Declared current repository invocation; prerequisites are checked before any test child starts",
       "invocations": [
         {
           "entry": "scripts/schedule-day-change-retry-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/schedule-diagnostic-discovery-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local schedule diagnostic discovery regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/schedule-diagnostic-discovery-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/schedule-diagnostic-qualification-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local schedule diagnostic qualification regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/schedule-diagnostic-qualification-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
+      "path": "scripts/schedule-employee-day-report-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local schedule employee day report regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/schedule-employee-day-report-tests.mjs",
           "args": [],
           "cwd": ".",
           "requires": []
@@ -3786,6 +4502,19 @@
       ]
     },
     {
+      "path": "scripts/staffing-history-navigation-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local staffing history navigation regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/staffing-history-navigation-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
+    },
+    {
       "path": "scripts/staffing-manager-ui-binding-tests.mjs",
       "role": "standalone-contract",
       "reason": "Declared current repository invocation; prerequisites are checked before any test child starts",
@@ -3862,6 +4591,19 @@
       "path": "scripts/synthetic-schedule-security.mjs",
       "role": "imported-support",
       "reason": "Synthetic generation/principal security fixture imported by native schedule receipt contracts; not a standalone test."
+    },
+    {
+      "path": "scripts/test-record-archive-preview-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local test record archive preview regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/test-record-archive-preview-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
     },
     {
       "path": "scripts/third-absence-coverall-ui-contract-tests.mjs",
@@ -3989,13 +4731,26 @@
           "requires": []
         }
       ]
+    },
+    {
+      "path": "scripts/zoo-perimeter-phone-coverage-tests.mjs",
+      "role": "standalone-contract",
+      "reason": "Run the local zoo perimeter phone coverage regression through its test entry point",
+      "invocations": [
+        {
+          "entry": "scripts/zoo-perimeter-phone-coverage-tests.mjs",
+          "args": [],
+          "cwd": ".",
+          "requires": []
+        }
+      ]
     }
   ],
   "fixture_inputs": [
     {
       "path": "scripts/fixtures/current-approved-preservation-source-deltas.json",
       "bytes": 120417,
-      "sha256": "4a41321427516b21e84961047da7a4f8dcc7eb3e869479acd7cd6819e7ee1c99",
+      "sha256": "15600075321249472862dac408bfd2bf6bbb618741f84342da1d2532a3059d5b",
       "purpose": "Explicit current approved-preservation source-comparison context, genuine L predecessors and all current Java identities; no historical evidence or runtime admission repinned."
     },
     {
@@ -4633,6 +5388,12 @@
       "bytes": 6397,
       "sha256": "088e26457e9fc9857ebdfbef6b14cc71261dbc2538458265d92afc2153f709c2",
       "purpose": "Exact existing staffing-page synthetic DOM/auth fixture for original vacancy fill UI preview, explicit confirmation and original-outcome readback; no SQL or device authority."
+    },
+    {
+      "path": "scripts/fixtures/messenger-open-predecessor.jsx.txt",
+      "bytes": 538,
+      "sha256": "d611bc0ec0641e083353f26556ab203157b866248723a6affafe66fa2a3e68cd",
+      "purpose": "Frozen New Conversation callback and Reopen click handler from edd2c273 for the offline presence regression."
     }
   ],
   "generated_inputs": [

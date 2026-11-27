@@ -13,7 +13,9 @@
   const state={session:null,conversations:[],conversation:null,selectedConversationGeneration:0,messages:[],proposals:[],jobs:[],attachments:[],busy:false,submitting:false,abort:null,userMessageId:'',draftTimer:null};
   const el={authGate:q('#auth-gate'),authStatus:q('#auth-status'),app:q('#app'),sidebar:q('#sidebar'),sidebarOpen:q('#sidebar-open'),sidebarClose:q('#sidebar-close'),newChat:q('#new-chat'),searchInput:q('#search-input'),searchButton:q('#search-button'),conversationList:q('#conversation-list'),title:q('#conversation-title'),status:q('#status'),rename:q('#rename-chat'),delete:q('#delete-chat'),transcript:q('#transcript'),welcome:q('#welcome'),drop:q('#drop-zone'),attachmentList:q('#attachment-list'),input:q('#message-input'),attach:q('#attach-button'),fileInput:q('#file-input'),send:q('#send-button'),stop:q('#stop-button')};
   let displayOwner=null,authorityTimer=null,pageClosed=false;
+  let historyReturn=null, pageGeneration=0;
   syncViewportHeight();
+  bind();
   init().catch(lock);
 
   function q(selector){return document.querySelector(selector);}
@@ -35,22 +37,41 @@
     document.documentElement.style.setProperty('--gemini-viewport-height',`${viewportHeight}px`);
   }
 
-  async function init(){
-    bind();
-    state.session=await window.MemphisAuth.requireOpsManagerSession({accessLevel:'full_access',interactive:false,redirect:true,throwOnFailure:true});
+  async function init(original=null){
+    const generation=++pageGeneration;
+    const verified=await window.MemphisAuth.requireOpsManagerSession({accessLevel:'full_access',interactive:false,redirect:true,throwOnFailure:true});
+    if(generation!==pageGeneration)return;
+    state.session=verified;
     if(!state.session||window.MemphisAuth.isReadOnlySession(state.session))throw new Error('Full-access trusted Ops Manager access is required.');
-    displayOwner=captureManagerIdentity();armAuthorityExpiry();
+    const owner=captureManagerIdentity();
+    if(original && (owner.auth!==original.auth || owner.manager_id!==original.manager_id
+        || owner.credential_id!==original.credential_id || owner.device_id!==original.device_id
+        || owner.claimed_manager_id!==original.claimed_manager_id || owner.auth_mode!==original.auth_mode))throw originalManagerChanged();
+    pageClosed=false;displayOwner=owner;armAuthorityExpiry();
     openApp();
-    await loadConversations();
-    if(!state.conversations.length)await createConversation();
+    await loadConversations(()=>assertDisplayAuthority(owner));
+    assertDisplayAuthority(owner);
+    if(original){
+      const target=state.conversations.find(item=>item.conversation_id===original.selectedId)||state.conversations[0];
+      if(target)await selectConversation(target.conversation_id);
+    } else if(!state.conversations.length)await createConversation();
     else await selectConversation(state.conversations[0].conversation_id);
   }
 
   function bind(){
     for(const name of ['focus','storage','memphis:manager-session-changed'])window.addEventListener(name,revalidateDisplayAuthority);
     document.addEventListener('visibilitychange',revalidateDisplayAuthority);
-    window.addEventListener('pagehide',()=>lock(originalManagerChanged()));
-    window.addEventListener('pageshow',revalidateDisplayAuthority);
+    window.addEventListener('pagehide',event=>{
+      historyReturn=event.persisted&&displayOwner ? {auth:displayOwner.auth,manager_id:displayOwner.manager_id,
+        credential_id:displayOwner.credential_id,device_id:displayOwner.device_id,claimed_manager_id:displayOwner.claimed_manager_id,
+        auth_mode:displayOwner.auth_mode,selectedId:state.conversation?.conversation_id} : null;
+      ++pageGeneration;lock(originalManagerChanged());
+    });
+    window.addEventListener('pageshow',event=>{
+      const original=historyReturn;historyReturn=null;
+      if(event.persisted&&original)void init(original).catch(lock);
+      else revalidateDisplayAuthority();
+    });
     window.addEventListener('resize',syncViewportHeight,{passive:true});
     window.visualViewport?.addEventListener('resize',syncViewportHeight,{passive:true});
     window.visualViewport?.addEventListener('scroll',syncViewportHeight,{passive:true});

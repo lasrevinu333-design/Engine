@@ -28,7 +28,6 @@ const MAX_MESSAGE_LENGTH = 2000;
 const MESSAGE_OUTBOX_SCHEMA = 'chatscope-message-outbox.v2';
 const DELETE_OUTBOX_SCHEMA = 'chatscope-delete-outbox.v2';
 const RETIRED_KEY = 'ops_manager_shared_chat_v1';
-const RETIRED_TITLE = /operations leadership(?: chat)?(?: \(retired\))?|ops manager chat/i;
 const PAGE_URL = new URL(window.location.href);
 const EMPLOYEE_CONTEXT = String(PAGE_URL.searchParams.get('hub') || '').trim().toLowerCase() === 'employee';
 
@@ -114,12 +113,11 @@ function roleTitle(user = {}) {
 }
 function isMemphisRow(row = {}) {
   return String(row.thread_type || row.type || '').toLowerCase() === 'bot'
-    || /^memphis(?: ai)?$/i.test(String(row.thread_title || row.title || '').trim());
+    || row.has_memphis_bot === true;
 }
 function isRetiredThread(row = {}) {
   return row.system_key === RETIRED_KEY
-    || row.is_ops_manager_shared === true
-    || RETIRED_TITLE.test(String(row.thread_title || row.title || ''));
+    || row.is_ops_manager_shared === true;
 }
 function normalizedThread(row = {}) {
   const memphis = isMemphisRow(row);
@@ -195,11 +193,14 @@ function custodialNativeWriterRequired() {
   // Private function-local latch is denial evidence only, never admission.
   if (custodialNativeWriterRequired.observed === true) return true;
   try {
+    const managerEdition = window.MemphisMobileBuildIdentity?.edition === 'manager'
+      && window.MemphisMobile?.handlesManagerAuthenticationRetry === true
+      && typeof window.MemphisMobile?.readSession === 'function';
     if (window.MemphisCustodialSecurity?.native === true
       || window.MemphisMobile?.edition === 'custodial'
       || window.MemphisMobileBuildIdentity?.edition === 'custodial'
-      || window.Capacitor?.isNativePlatform?.() === true
-      || ['android', 'ios'].includes(window.Capacitor?.getPlatform?.())) custodialNativeWriterRequired.observed = true;
+      || (!managerEdition && (window.Capacitor?.isNativePlatform?.() === true
+        || ['android', 'ios'].includes(window.Capacitor?.getPlatform?.())))) custodialNativeWriterRequired.observed = true;
   } catch { custodialNativeWriterRequired.observed = true; }
   return custodialNativeWriterRequired.observed === true;
 }
@@ -562,6 +563,14 @@ function matchingIdentity(row, userId, currentDeviceId) {
   return hasNonemptyString(userId) && hasNonemptyString(currentDeviceId)
     && String(row?.user_id || '') === String(userId)
     && String(row?.device_id || '') === String(currentDeviceId);
+}
+function ownsSavedManagerDeletion(key, raw, mapped, currentDeviceId) {
+  try {
+    const row = JSON.parse(raw);
+    return row?.schema_version === DELETE_OUTBOX_SCHEMA && isUuid(row.id)
+      && key === deleteOutboxKey(row.id) && !hasEmployeeMessagePins(row)
+      && matchingIdentity(row, mapped?.msg_user_id, currentDeviceId);
+  } catch { return false; }
 }
 function expectedGenerationOptions(securityGeneration) {
   return { requireEnrollment: true, expectedGeneration: isSecurityGeneration(securityGeneration) ? securityGeneration : null };
@@ -1826,7 +1835,7 @@ function MessengerApp() {
         && identityRef.current === mapped && mapped?.read_only !== true
         && selectedRef.current === selection && deviceId() === currentDeviceId
         && (!isNativeCustodialAuthority() || window.MemphisCustodialSecurity?.getStatus?.()?.generation === generation),
-      hasPendingDeletion: (mapped) => pendingDeletedThreadIds(mapped.msg_user_id, currentDeviceId).size > 0,
+      hasPendingDeletion: (mapped) => pendingDeletedThreadIds(mapped.msg_user_id, currentDeviceId, mapped).size > 0,
       request: (path,options) => { assertManager(); return api(path,{...options,assertCurrent:assertManager}); },
       readThreads: () => { assertManager(); return loadThreads({ preferId: selectedRef.current,assertCurrent:assertManager }); },
       select: selectThread,
@@ -2185,7 +2194,7 @@ function MessengerApp() {
         if (!key?.startsWith('mz_chatscope_delete_outbox:')) continue;
         try {
           const raw = localStorage.getItem(key);
-          const row = JSON.parse(localStorage.getItem(key) || 'null');
+          const row = JSON.parse(raw);
           if ((employee && !originalEmployeeMessageMatches(row,owner)) || (!employee && hasEmployeeMessagePins(row))) {
             deletionRecoveries.push({key,raw,securityGeneration:row?.security_generation,originalOwnerHeld:true});continue;
           }
@@ -2313,13 +2322,13 @@ function MessengerApp() {
     try { assertManager = originalManagerOutboxOwner(identityRef.current,currentDeviceId,identityRef,accessEpoch,mounted); } catch { return; }
     const { key, raw, securityGeneration } = recovery;
     if (typeof key !== 'string' || typeof raw !== 'string') return;
-    try { if (hasEmployeeMessagePins(JSON.parse(raw))) return; } catch { if (isNativeCustodialAuthority()) return; }
+    if (!ownsSavedManagerDeletion(key, raw, identityRef.current, currentDeviceId)) return;
     if (!confirm('Discard this saved deletion? It will not be applied.')) return;
     try {
       assertManager();
       await mutateCustodialWork((context) => {
         assertManager(context);
-        if (localStorage.getItem(key) !== raw) throw new Error('Saved deletion changed before it could be discarded.');
+        if (localStorage.getItem(key) !== raw || !ownsSavedManagerDeletion(key, raw, identityRef.current, currentDeviceId)) throw new Error('Saved deletion changed before it could be discarded.');
         localStorage.removeItem(key);
         assertManager(context);
       }, expectedGenerationOptions(securityGeneration));
@@ -2675,18 +2684,23 @@ function MessengerApp() {
       }
     }
     messageCursor.current = { after: ZERO_TIME, id: ZERO_ID };
+    let bootstrap = true;
     const loop = async () => {
       while (!stopped && selectedRef.current === selectedId) {
         controller = new AbortController();
         const cursor = messageCursor.current;
         try {
           assertCurrent?.();
-          const envelope = await api(`/thread/${encodeURIComponent(selectedId)}/updates?user_id=${encodeURIComponent(identity.msg_user_id)}&device_id=${encodeURIComponent(currentDeviceId)}&after=${encodeURIComponent(cursor.after)}&after_id=${encodeURIComponent(cursor.id)}&wait_ms=20000&limit=100`, { signal: controller.signal, ...(!EMPLOYEE_CONTEXT ? {assertCurrent} : {}) });
-          if (stopped || controller.signal.aborted || selectedRef.current !== selectedId) break;
+          const envelope = await api(`/thread/${encodeURIComponent(selectedId)}/updates?user_id=${encodeURIComponent(identity.msg_user_id)}&device_id=${encodeURIComponent(currentDeviceId)}&after=${encodeURIComponent(cursor.after)}&after_id=${encodeURIComponent(cursor.id)}&wait_ms=20000&limit=100${bootstrap ? '&bootstrap=1' : ''}`, { signal: controller.signal, ...(!EMPLOYEE_CONTEXT ? {assertCurrent} : {}) });
+          if (stopped || controller.signal.aborted || selectedRef.current !== selectedId || identityRef.current !== identity) break;
           assertCurrent?.();
           const next = envelope.meta?.next_cursor;
-          if (next?.after && next?.after_id) messageCursor.current = { after: next.after, id: next.after_id };
-          if (envelope.data?.length) {
+          if (bootstrap && envelope.meta?.bootstrap === true) {
+            // Establish the visible page after the captured server horizon. Subsequent
+            // edits and deletions remain eligible even if this read overlaps them.
+            if (!next?.after || !next?.after_id) throw Error('Message cursor unavailable.');
+            await loadMessages(selectedId);
+          } else if (envelope.data?.length) {
             if (historyRef.current?.threadId === selectedId && historyRef.current.mapped === identity
                 && historyRef.current.epoch === accessEpoch.current) {
               const rows = historyRef.current.state.updates(envelope.data);
@@ -2694,7 +2708,10 @@ function MessengerApp() {
             }
             await loadMessages(selectedId);
           }
+          if (stopped || controller.signal.aborted || selectedRef.current !== selectedId || identityRef.current !== identity) break;
           assertCurrent?.();
+          if (next?.after && next?.after_id) messageCursor.current = { after: next.after, id: next.after_id };
+          bootstrap = false;
         } catch (error) {
           if (stopped || controller.signal.aborted) break;
           try { assertCurrent?.(); } catch { break; }
@@ -2854,7 +2871,7 @@ function MessengerApp() {
     {composerTooLong && <div className="mz-chat-status error" role="alert">Messages can be up to 2,000 characters.</div>}
     {deleteRecoveries.length > 0 && <section className="mz-chat-status error" role="alert" aria-label="Saved deletion recovery">
       <strong>Saved deletion needs recovery.</strong><span> It was not applied automatically.</span>
-      {managerCanResolveDeleteRecoveries && deleteRecoveries.filter(recovery => !recovery.originalOwnerHeld).map((recovery, index) => <button
+      {managerCanResolveDeleteRecoveries && deleteRecoveries.filter(recovery => !recovery.originalOwnerHeld && ownsSavedManagerDeletion(recovery.key, recovery.raw, identity, currentDeviceId)).map((recovery, index) => <button
         className="mz-button danger"
         type="button"
         key={`${recovery.key}:${recovery.raw}`}

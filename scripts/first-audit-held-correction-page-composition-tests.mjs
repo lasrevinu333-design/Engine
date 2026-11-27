@@ -17,7 +17,7 @@ class Target { constructor(){this.listeners=new Map();} addEventListener(k,f){(t
 class Control extends Target { constructor(){super();this.disabled=false;this.value='';this.textContent='';this.options=[];} append(value){this.options.push(value);} }
 class CorrectionCard extends Target { constructor(v2=false){super();this.status=new Control();this.eventName=v2?new Control():null;this.start=v2?new Control():null;this.end=new Control();this.venue=new Control();this.preview=new Control();this.confirm=new Control();this.savedOutcome=new Control();this.confirm.disabled=true;this.savedOutcome.disabled=true;} querySelector(s){return ({'[data-correction-status]':this.status,'[data-correction-form]':this,'[data-correction-event-name]':this.eventName,'[data-correction-start]':this.start,'[data-correction-end]':this.end,'[data-correction-venue]':this.venue,'[data-correction-preview]':this.preview,'[data-correction-confirm]':this.confirm,'[data-correction-status-check]':this.savedOutcome})[s]||null;} querySelectorAll(s){return s==='input,select'?[this.eventName,this.start,this.end,this.venue].filter(Boolean):[];} }
 class Card extends Target { constructor(id){super();this.id=id;this.correction=null;this.inserted='';} querySelector(s){if(s==='[data-correction-form]')return this.correction; if(s==='.mz-held-correction')return this.correction; return null;} insertAdjacentHTML(_position,html){this.inserted=html;this.correction=/data-correction-form/.test(html)?new CorrectionCard(/data-correction-event-name/.test(html)):null;} }
-class Content extends Target { constructor(){super();this.cards=new Map();this._cards=[];this._html='';} set innerHTML(v){this._html=v;this.cards.clear();this._cards=[new Card('unbound-row')];} get innerHTML(){return this._html;} replaceChildren(){this.innerHTML='';this._cards=[];} querySelectorAll(s){return s==='.mz-held-review-card'?this._cards:[];} querySelector(s){const m=s.match(/\[data-ledger-id="([^"]+)"\]/);return m?this.cards.get(m[1])||null:null;} }
+class Content extends Target { append(element){(this.recoveryButtons??=[]).push(element);} constructor(){super();this.cards=new Map();this._cards=[];this._html='';} set innerHTML(v){this._html=v;this.cards.clear();this._cards=[new Card('unbound-row')];} get innerHTML(){return this._html;} replaceChildren(){this.innerHTML='';this._cards=[];this.recoveryButtons=[];} querySelectorAll(s){return s==='.mz-held-review-card'?this._cards:[];} querySelector(s){const m=s.match(/\[data-ledger-id="([^"]+)"\]/);return m?this.cards.get(m[1])||null:null;} }
 class DocumentFacade extends Target { constructor(){super();this.hidden=false;this.ids=new Map();} getElementById(id){return this.ids.get(id)||null;} createElement(){return new Control();} }
 function fixture({correctionApi=null,fetchImpl=null,sessionValue=null}={}) { const w=new Target(),d=new DocumentFacade(),content=new Content(); const ids={
   'manager-held-review-panel':new Control(),'manager-held-review-content':content,'manager-held-review-range':new Control(),'manager-held-review-refresh':new Control(),'manager-held-review-next':new Control()}; for(const [k,v] of Object.entries(ids))d.ids.set(k,v);
@@ -105,6 +105,35 @@ await test('MAIN owner checks saved outcome once and accepts only matching confi
     const statusCalls=f.calls.filter(([url])=>new URL(url).pathname.endsWith('/corrections/status')); assert.equal(statusCalls.length,1);
     assert.deepEqual(JSON.parse(statusCalls[0][1].body),{schema:'custodial.held-event-correction-status-request.v2',preview_id:previewV2.preview_id,preview_sha256:previewV2.preview_sha256});
   } finally { f.page.stop(); }
+});
+await test('MAIN tab and history return retain only the original status read; another manager cannot use it', async()=>{
+ for(const scenario of ['tab','history','replacement']){
+  const received=[];const settle=()=>new Promise(resolve=>setImmediate(resolve));
+  const f=fixture({correctionApi:{v2:true,listEligiblePlaces:async()=>[{ref:previewV2.venue_ref,label:'Synthetic venue'}],
+    previewCorrectionV2:async()=>previewV2,confirmCorrectionV2:async body=>{received.push(['confirm',body]);throw Error('Lost response');},
+    statusCorrectionV2:async body=>{received.push(['status',body]);return confirmedV2;}}});
+  try{
+   await f.page.init();await settle();
+   const card=f.content._cards[0].correction;
+   card.eventName.value='Keeper briefing';card.start.value='2026-10-12T08:30';card.end.value='2026-10-12T13:30';card.venue.value=previewV2.venue_ref;
+   card.preview.fire('click');await settle();card.confirm.fire('click');await settle();
+   assert.match(card.status.textContent,/unknown/i);
+   f.d.hidden=true;f.d.fire('visibilitychange');assert.equal(f.content._cards.length,0);
+   if(scenario==='history')f.w.fire('pagehide',{persisted:true});
+   if(scenario==='replacement')f.change({...session(),credential_id:'ANOTHER_FIXTURE'});
+   f.d.hidden=false;
+   if(scenario==='history')f.w.fire('pageshow',{persisted:true});else f.d.fire('visibilitychange');
+   await settle();await settle();
+   assert.equal(received.length,1);
+   if(scenario==='replacement'){assert.equal(f.content.recoveryButtons?.length||0,0);continue;}
+   assert.equal(f.content._cards.length,0);assert.equal(f.content.recoveryButtons.length,1);
+   assert.equal(f.ids['manager-held-review-refresh'].disabled,true);
+   f.content.recoveryButtons[0].fire('click');await settle();
+   assert.deepEqual(received.map(x=>x[0]),['confirm','status']);
+   assert.equal(received[1][1].preview_id,previewV2.preview_id);assert.equal(received[1][1].preview_sha256,previewV2.preview_sha256);
+   assert.match(f.ids['manager-held-review-range'].textContent,/accepted/);
+  }finally{f.page.stop();}
+ }
 });
 await test('MAIN pending or mismatched saved outcome stays uncertain and never enables resend',async()=>{
   let statusMode='pending';

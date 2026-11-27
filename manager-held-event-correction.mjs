@@ -211,5 +211,12 @@ export function createHeldEventCorrectionController({ api, session, setView } = 
     if (uncertain) view('OUTCOME_UNKNOWN', reason);
     else { preview = null; previewBinding = null; if (state !== 'DENIED') view('HELD', reason); }
   }
-  return Object.freeze({ open, choose, chooseManagerConfirmed, preview: previewCorrection, confirm: confirmCorrection, checkSavedOutcome, invalidate, getState: () => state });
+  function retainOutcomeReader() {
+    if (!preview || !previewBinding || !['CONFIRM_PENDING','STATUS_PENDING','OUTCOME_UNKNOWN'].includes(state)) return null;
+    // Only this read capability survives suspension. Drop form choices and
+    // disconnect the previous DOM before invalidating outstanding callbacks.
+    setView=()=>{}; choices=null; invalidate('page_hidden');
+    return Object.freeze({check:checkSavedOutcome,suspend:()=>invalidate('page_hidden')});
+  }
+  return Object.freeze({ retainOutcomeReader, open, choose, chooseManagerConfirmed, preview: previewCorrection, confirm: confirmCorrection, checkSavedOutcome, invalidate, getState: () => state });
 }

@@ -161,16 +161,17 @@ await test('map tile inherits sibling components with the established Trail map 
   // Current contextual pages include the integrated leadership/weather fixes.
   // Pin their exact existing bytes rather than applying an obsolete map-only
   // ancestor to this complete candidate or requiring hidden local Git history.
-  const pinBytes=readFileSync(new URL('scripts/fixtures/dashboard-map-current-context-pins-v4.json',root));
-  assert.equal(createHash('sha256').update(pinBytes).digest('hex'),'86ee63359a9356503a929bc10b407ee1f9adad6d9a8e63c6164279ffbb7aa890');
-  const pins=JSON.parse(pinBytes);
-  assert.equal(pins.schema,'custodial.dashboard-map-current-context-pins.v4');
-  assert.equal(pins.parent_sha256,'b539ca8d2fe167ff3f4b99b400f8e1da837d8abd196d062c3bbe8d73f5aaac0d');
-  assert.equal(createHash('sha256').update(readFileSync(new URL('scripts/fixtures/dashboard-map-current-context-pins-v3.json',root))).digest('hex'),pins.parent_sha256);
-  assert.equal(pins.runtime_admission,false);assert.equal(pins.release_admission,false);
+  const historical=readFileSync(new URL('scripts/fixtures/dashboard-map-current-context-pins-v4.json',root));
+  const candidate=readFileSync(new URL('scripts/fixtures/dashboard-map-current-context-pins-v5.json',root));
+  const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+  assert.equal(hash(candidate),'96e6fbd7a0280375e5d5d525ec9f2b75d8cc3282ea60fe82da188383509f2664');
+  const pins=JSON.parse(candidate);
+  assert.equal(pins.predecessor_context_sha256,hash(historical));
+  assert.equal(pins.schema,'custodial.dashboard-map-current-context-pins.v5');
+  assert.deepEqual(Object.keys(pins.files),Object.keys(JSON.parse(historical).files));
   assert.equal(Object.keys(pins.files).length,8);
   for(const [name,digest]of Object.entries(pins.files))
-    assert.equal(createHash('sha256').update(readFileSync(new URL(name,root))).digest('hex'),digest,'exact frozen current map context: '+name);
+    assert.equal(hash(readFileSync(new URL(name,root))),digest,'current candidate map context: '+name);
 });
 await test('actual Hub link builder gives map the same manager/device/origin context without unrelated changes',()=>{
   const source=read('ops-hub.js');

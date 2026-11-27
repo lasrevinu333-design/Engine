@@ -40,7 +40,7 @@
             <div class="field"><label class="label" for="guest-phone">Phone <span class="hint">optional</span></label><input id="guest-phone" class="input" maxlength="40" inputmode="tel" autocomplete="tel" /></div>
           </div>
           <div class="field"><label class="label" for="guest-email">Email <span class="hint">optional</span></label><input id="guest-email" class="input" type="email" maxlength="320" autocomplete="email" /></div>
-          <div class="actions"><button id="send-report" type="submit" class="btn primary" disabled>Send Report</button><button id="reset-btn" type="button" class="btn ghost">Clear</button></div>
+          <div class="actions"><button id="send-report" type="submit" class="btn primary" disabled>Send Report</button><button id="check-report" type="button" class="btn ghost" hidden>Check previous report</button><button id="reset-btn" type="button" class="btn ghost">Clear</button></div>
         </form>
         <div id="status" class="status"></div>
       </section>
@@ -55,17 +55,74 @@
 <script src="./guest-report-config.js"></script>
   <script>
     const CONFIG=Object.assign({APP_VERSION:'release-2026.07.19.custodial-v3.12',API_BASE:'https://memphis-zoo-mcp.onrender.com'},window.MEMPHIS_ZOO_CONFIG||{});
-    const state={locationCode:'',location:null,lastSubmitAt:0,pendingOperationId:null,featureEnabled:false};
+    const state={locationCode:'',location:null,lastSubmitAt:0,submitting:false,featureEnabled:false};
     const els={build:document.getElementById('build-stamp'),pill:document.getElementById('location-pill'),reportCard:document.getElementById('report-card'),issuesCard:document.getElementById('issues-card'),form:document.getElementById('report-form'),issueType:document.getElementById('issue-type'),severity:document.getElementById('severity'),notes:document.getElementById('notes'),name:document.getElementById('guest-name'),phone:document.getElementById('guest-phone'),email:document.getElementById('guest-email'),reset:document.getElementById('reset-btn'),status:document.getElementById('status'),issues:document.getElementById('issues')};
     els.form.addEventListener('submit',submitReport);
     init();
-    async function init(){els.build.textContent=CONFIG.APP_VERSION;await loadFeatureStatus();if(!state.featureEnabled){els.pill.textContent='Awaiting Memphis Zoo approval';els.reportCard.hidden=true;els.issuesCard.hidden=true;return;}state.locationCode=resolveLocationCode();if(!state.locationCode){els.pill.textContent='Location unavailable';setStatus('err','This QR code is missing its location code.');els.form.style.display='none';els.issues.innerHTML='<div class="empty">No location code was provided.</div>';return;}await loadLocation();document.getElementById('send-report').disabled=false;void loadIssues();els.reset.addEventListener('click',()=>{els.form.reset();clearStatus();});}
+    async function init(){els.build.textContent=CONFIG.APP_VERSION;await loadFeatureStatus();if(!state.featureEnabled){els.pill.textContent='Awaiting Memphis Zoo approval';els.reportCard.hidden=true;els.issuesCard.hidden=true;return;}state.locationCode=resolveLocationCode();if(!state.locationCode){els.pill.textContent='Location unavailable';setStatus('err','This QR code is missing its location code.');els.form.style.display='none';els.issues.innerHTML='<div class="empty">No location code was provided.</div>';return;}await loadLocation();document.getElementById('send-report').disabled=false;
+      document.getElementById('check-report').addEventListener('click',checkReport);
+      try { if(sessionStorage.getItem(reportKey())) showPending(); } catch { setStatus('err','Browser storage is unavailable.'); }
+      void loadIssues();els.reset.addEventListener('click',()=>{els.form.reset();clearStatus();});}
     async function loadFeatureStatus(){try{const response=await fetch(`${CONFIG.API_BASE}/guest-api/status`,{cache:'no-store'});const payload=await response.json().catch(()=>null);state.featureEnabled=response.ok&&payload?.ok&&payload?.data?.enabled===true;}catch{state.featureEnabled=false;}}
     function resolveLocationCode(){const url=new URL(window.location.href);return String(url.searchParams.get('location_code')||url.searchParams.get('code')||'').trim().toUpperCase();}
     async function loadLocation(){try{const res=await fetch(`${CONFIG.API_BASE}/guest-api/locations/${encodeURIComponent(state.locationCode)}`,{cache:'no-store'});const payload=await res.json().catch(()=>null);if(!res.ok||!payload?.ok)throw new Error(payload?.error||`HTTP ${res.status}`);state.location=payload.data;els.pill.textContent=`${state.location.location_name||state.location.location_code} (${state.location.location_code})`;}catch(err){els.pill.textContent=`Location code: ${state.locationCode}`;setStatus('err',safe(err));}}
     async function loadIssues(){try{const url=new URL(`${CONFIG.API_BASE}/guest-api/locations/${encodeURIComponent(state.locationCode)}/issues`);url.searchParams.set('limit','10');const res=await fetch(url.toString(),{cache:'no-store'});const payload=await res.json().catch(()=>null);if(!res.ok||!payload?.ok)throw new Error(payload?.error||`HTTP ${res.status}`);renderIssues(Array.isArray(payload.data)?payload.data:[]);}catch(err){els.issues.innerHTML=`<div class="empty">${escapeHtml(safe(err))}</div>`;}}
     function renderIssues(rows){if(!rows.length){els.issues.innerHTML='<div class="empty">No open reports for this location yet.</div>';return;}els.issues.innerHTML=rows.map((row)=>`<article class="issue"><div class="issueTop"><div class="issueName">${escapeHtml(row.issue_type||'Cleanliness issue')}</div><span class="chip ${escapeAttr(String(row.severity||'normal').toLowerCase())}">${escapeHtml(row.severity||'normal')}</span></div>${row.notes?`<div class="issueMeta">${escapeHtml(row.notes)}</div>`:''}<div class="issueMeta">Submitted ${escapeHtml(formatDateTime(row.submitted_at))} • ${escapeHtml(row.status||'open')}</div></article>`).join('');}
-    async function submitReport(event){event.preventDefault();if(!state.featureEnabled||document.getElementById('send-report').disabled)return;clearStatus();const now=Date.now();if(state.lastSubmitAt&&now-state.lastSubmitAt<30000){setStatus('err','Please wait before submitting again.');return;}state.lastSubmitAt=now;if(!state.locationCode){setStatus('err','Missing location code.');return;}const issueType=String(els.issueType.value||'').trim();if(!issueType){setStatus('err','Please choose an issue type.');return;}state.pendingOperationId=state.pendingOperationId||crypto.randomUUID();try{const res=await fetch(`${CONFIG.API_BASE}/guest-api/report-cleanliness`,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':state.pendingOperationId},body:JSON.stringify({operation_id:state.pendingOperationId,location_code:state.locationCode,issue_type:issueType,severity:els.severity.value||'normal',notes:els.notes.value||'',guest_name:els.name.value||'',guest_phone:els.phone.value||'',guest_email:els.email.value||''})});const payload=await res.json().catch(()=>null);if(!res.ok||!payload?.ok)throw new Error(payload?.error||`HTTP ${res.status}`);state.pendingOperationId=null;els.form.reset();setStatus('ok','Thank you — your report was accepted. Notification delivery is tracked separately.');await loadIssues();}catch(err){setStatus('err',safe(err));}}
+    function reportKey(){return 'mz_guest_report_reference:'+state.locationCode;}
+    function showPending(){
+      document.getElementById('check-report').hidden=false;
+      setStatus('err','The previous report is awaiting confirmation. Check its status or retry with the original details.');
+    }
+    function confirmReport(raw){
+      if(sessionStorage.getItem(reportKey())!==raw)throw Error('The saved report reference changed.');
+      sessionStorage.removeItem(reportKey());
+      document.getElementById('check-report').hidden=true;
+      setStatus('ok','Thank you — your report was accepted. Notification delivery is tracked separately.');
+      void loadIssues();
+    }
+    async function checkReport(){
+      if(state.submitting||!state.featureEnabled)return;
+      state.submitting=true;
+      try {
+        const raw=sessionStorage.getItem(reportKey()), record=JSON.parse(raw);
+        if(!record?.id)throw Error('No original report reference is available.');
+        const response=await fetch(CONFIG.API_BASE+'/guest-api/report-status',{method:'POST',cache:'no-store',
+          headers:{'Content-Type':'application/json'},body:JSON.stringify({operation_id:record.id,location_code:state.locationCode})});
+        const result=await response.json();
+        if(!response.ok||result?.ok!==true||result.data?.operation_id!==record.id||typeof result.data.accepted!=='boolean')
+          throw Error('The previous report status could not be confirmed.');
+        if(result.data.accepted)confirmReport(raw);
+        else setStatus('err','Acceptance is unconfirmed. Retry using the original report details.');
+      } catch(error){setStatus('err',safe(error));} finally {state.submitting=false;}
+    }
+    async function submitReport(event){
+      event.preventDefault();
+      if(!state.featureEnabled||state.submitting||document.getElementById('send-report').disabled)return;
+      const details={location_code:state.locationCode,issue_type:els.issueType.value.trim(),severity:els.severity.value||'normal',
+        notes:els.notes.value||'',guest_name:els.name.value||'',guest_phone:els.phone.value||'',guest_email:els.email.value||''};
+      if(!details.location_code||!details.issue_type){setStatus('err','Choose an issue type and scan a location QR code.');return;}
+      state.submitting=true;
+      try{
+        const content=JSON.stringify(details);
+        const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(content))),x=>x.toString(16).padStart(2,'0')).join('');
+        let raw=sessionStorage.getItem(reportKey()), record;
+        if(raw){
+          record=JSON.parse(raw);
+          if(record.hash!==hash||typeof record.id!=='string'){showPending();return;}
+        }else{
+          if(Date.now()-state.lastSubmitAt<30000){setStatus('err','Please wait before submitting again.');return;}
+          record={id:crypto.randomUUID(),hash};
+          raw=JSON.stringify(record);sessionStorage.setItem(reportKey(),raw);
+        }
+        if(sessionStorage.getItem(reportKey())!==raw)throw Error('The browser could not save this report reference.');
+        state.lastSubmitAt=Date.now();document.getElementById('check-report').hidden=false;
+        const response=await fetch(CONFIG.API_BASE+'/guest-api/report-cleanliness',{method:'POST',headers:{'Content-Type':'application/json',
+          'Idempotency-Key':record.id},body:JSON.stringify({operation_id:record.id,...details})});
+        const result=await response.json();
+        if(!response.ok||result?.ok!==true||result.data?.report?.operation_id!==record.id)throw Error('Acceptance is unconfirmed. Check the previous report.');
+        confirmReport(raw);els.form.reset();
+      }catch(error){setStatus('err',safe(error));}finally{state.submitting=false;}
+    }
     function setStatus(kind,text){els.status.className=`status show ${kind}`;els.status.textContent=text;}function clearStatus(){els.status.className='status';els.status.textContent='';}
     function formatDateTime(value){if(!value)return'';const d=new Date(value);return Number.isNaN(d.getTime())?String(value):d.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});}function safe(err){return err&&err.message?String(err.message):String(err||'Unknown error');}function escapeHtml(s){return String(s==null?'':s).replace(/[&<>"']/g,(m)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));}function escapeAttr(s){return escapeHtml(s).replace(/`/g,'&#96;')}
   </script>

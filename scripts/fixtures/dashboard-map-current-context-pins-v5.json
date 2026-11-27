@@ -1,0 +1,15 @@
+{
+  "schema": "custodial.dashboard-map-current-context-pins.v5",
+  "source_commit": "1a5ad80dc974ee78c6647fd7ce35173895735569",
+  "predecessor_context_sha256": "86ee63359a9356503a929bc10b407ee1f9adad6d9a8e63c6164279ffbb7aa890",
+  "files": {
+    "start_page1.html": "68368c982c713764f19193c4da2ac8531c83c9c4b2190b06eff949490b4f39a9",
+    "ops-hub.css": "498082b98c2fa1b1315098aa61dae684863a5d8d3e39ddfecc90cbff6ec049e5",
+    "manager-ux.css": "7536bfea55d42c12cb7c4b17f28833c57f54b7c8329de8937385f30c5d95979c",
+    "memphis-auth.js": "e8c4918497aaa5cde1e597a9b20961830ad456196988821ce0a7c83fdf2b1a3e",
+    "dashboard.html": "25a221f5af34a44964cbc6e440a3ba925274d47beaf802133fdb2b671e7c5fa0",
+    "employee-hub.html": "918d114ceb00601ca002d51dac80792ee932bde697c5110329461adb20dd54f3",
+    "mobile/capacitor.config.ts": "ef8cd3a43bfc513288bed2f3113e5e55ec5454135e70137c58fdd5ac540564f4",
+    "mobile/scripts/build.mjs": "238aa55d16a2045d8b31de1332d67ebaed1c9983d71d977de673a69f4b577def"
+  }
+}

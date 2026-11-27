@@ -47,6 +47,7 @@ const viewports = [
 const types = new Map([
   ['.html', 'text/html; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'],
+  ['.mjs', 'text/javascript; charset=utf-8'],
   ['.json', 'application/json; charset=utf-8'],
   ['.css', 'text/css; charset=utf-8'],
   ['.webp', 'image/webp'],
@@ -131,6 +132,8 @@ try {
       await installMocks(context);
       const page = await context.newPage();
       const consoleErrors = [];
+      const pageErrors = [];
+      page.on('pageerror', error => pageErrors.push(String(error?.message || error)));
       const failedRequests = [];
       const abortedRequests = [];
       const responses = [];
@@ -195,6 +198,7 @@ try {
         warm_elapsed_ms: Math.round(warmElapsedMs),
         navigation_error: navigationError,
         console_errors: consoleErrors,
+        page_errors: pageErrors,
         failed_requests: failedRequests,
         aborted_requests: abortedRequests,
         response_count: responses.length,
@@ -222,6 +226,7 @@ const summary = Object.fromEntries(viewports.map(([viewportName]) => {
     median_cold_elapsed_ms: medians(rows.map((row) => row.cold_elapsed_ms)),
     median_warm_elapsed_ms: medians(rows.map((row) => row.warm_elapsed_ms)),
     median_transfer_bytes: medians(rows.map((row) => row.metrics.transfer_bytes || 0)),
+    uncaught_error_pages: rows.filter(row => row.page_errors.length).length,
     console_error_pages: rows.filter((row) => row.console_errors.length).length,
     failed_request_pages: rows.filter((row) => row.failed_requests.length).length,
     horizontal_overflow_pages: rows.filter((row) => (row.metrics.scroll_width || 0) > (row.metrics.client_width || 0) + 2).length,

@@ -12,7 +12,11 @@ const newText='`${lead}${locationName} is overdue and needs attention now.`';
 // current authority/audio changes intact; it is not the historical c86f002 file.
 const baseline=source.replace(newText,oldText);
 const digest=text=>createHash('sha256').update(text).digest('hex');
-assert.equal(digest(baseline),'8d03a64050172fe6747d136c6077718cb352d500e9e3cb7cb8778a35e08b0155');
+const candidates=new Map([
+ ['9046b9ee1857247c5427602dcd779bb5c37ead5290344d10d42353a55aca3313','8d03a64050172fe6747d136c6077718cb352d500e9e3cb7cb8778a35e08b0155'],
+ ['f5bf07889a996d42739b8f40c22eb87a183bd49f7f454a2b5efc206e1108d0b0','228fe72cb902a150d1c859e1de8d59e254f80035e6d0cdf1d54d843925d74ae2'],
+]);
+assert.equal(digest(baseline),candidates.get(digest(source)));
 function harness(text,native=false){
   const noop=()=>{},scope={employee:'synthetic-staff',epoch:7};
   const context={URL,console,window:{location:{href:'https://example.test/employee-hub.html?device=KIOSK_10'},addEventListener:noop,
@@ -67,9 +71,9 @@ test('Name de-duplication retains the complete overdue message',()=>{
     'Hey Synthetic, Aviary is overdue and needs attention now.');
 });
 test('Historical source comparisons accept only the exact one-phrase successor, never unknown edits',()=>{
-  assert.equal(digest(source),'9046b9ee1857247c5427602dcd779bb5c37ead5290344d10d42353a55aca3313');
+  assert.ok(candidates.has(digest(source)));
   assert.equal(locationCueWordingPins.current_sha256,'c6afb4ca9e14d8fe223b271319041b4af0e064adf3632098ba9cf69d74972d08','Historical normalizer authority remains unchanged');
-  assert.equal(normalizeCurrentLocationCueWording('memphis-device-reminders.js',source),source);
+  assert.equal(digest(normalizeCurrentLocationCueWording('memphis-device-reminders.js',source)),locationCueWordingPins.prior_sha256);
   assert.equal(normalizeCurrentLocationCueWording('memphis-device-reminders.js',baseline),baseline);
   for(const hostile of [source+'\n// unknown',source.slice(1),source.replace('is overdue and','is late and')])
     assert.equal(normalizeCurrentLocationCueWording('memphis-device-reminders.js',hostile),hostile);
