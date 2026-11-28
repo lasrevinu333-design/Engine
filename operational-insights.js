@@ -55,7 +55,7 @@
     focusTarget: els.evidenceHeading, readEnvelope: readCompletionEnvelope,
     }) : null;
 
-  const archiveSelections=new Map();let archiveGeneration=0, reviewedArchive=null, archiveBusy=false;
+  const archiveSelections=new Map();let archiveGeneration=0, reviewedArchive=null, archiveBusy=false, archiveExpiryTimer=null;
   let archiveAuthority=null, archiveConfirming=null;
   let correctionPanel=null,correctionModule=null;
   const correctionBinding=()=>{
@@ -561,8 +561,13 @@
     void evidenceView.open(rows[0], button);
   });
   els.closeEvidence?.addEventListener('click', () => evidenceView?.clear({returnToSelection:true}));
+  function discardReviewedArchive(){
+    clearTimeout(archiveExpiryTimer);
+    archiveExpiryTimer=null;
+    reviewedArchive=null;
+  }
   function clearArchivePreview(){
-    archiveGeneration++;archiveSelections.clear();reviewedArchive=null;
+    archiveGeneration++;archiveSelections.clear();discardReviewedArchive();
     const panel=document.getElementById('test-archive-preview'),content=document.getElementById('test-archive-content'),reason=document.getElementById('test-archive-reason');
     if(panel)panel.hidden=true;if(content)content.textContent='';if(reason)reason.value='';
     showPendingArchive();
@@ -571,11 +576,11 @@
     const box=event.target.closest('[data-test-record-select]');if(!box)return;
     const id=box.closest('[data-session-id]')?.dataset.sessionId,identity=box.dataset.sessionUuid;
     if(!canCorrect()||state.cleanings.filter(r=>r.session_id===id&&r.session_uuid===identity).length!==1){clearArchivePreview();renderAll();return;}
-    archiveGeneration++;reviewedArchive=null;if(box.checked)archiveSelections.set(id,{session_id:id,session_uuid:identity});else archiveSelections.delete(id);
+    archiveGeneration++;discardReviewedArchive();if(box.checked)archiveSelections.set(id,{session_id:id,session_uuid:identity});else archiveSelections.delete(id);
     const panel=document.getElementById('test-archive-preview');if(panel)panel.hidden=true;
     showPendingArchive();
   });
-  document.getElementById('test-archive-reason')?.addEventListener('input',()=>{archiveGeneration++;reviewedArchive=null;const panel=archivePanel();if(panel)panel.hidden=true;showPendingArchive();});
+  document.getElementById('test-archive-reason')?.addEventListener('input',()=>{archiveGeneration++;discardReviewedArchive();const panel=archivePanel();if(panel)panel.hidden=true;showPendingArchive();});
   const archivePanel=()=>document.getElementById('test-archive-preview');
   const archiveButton=id=>document.getElementById(id+'-test-archive');
   function archiveRecoveryBinding(){
@@ -638,7 +643,7 @@
     if (packet.preview_id!==expected.preview_id || !/^[a-f0-9]{64}$/.test(packet.preview_digest)
       || expected.preview_digest && packet.preview_digest!==expected.preview_digest) throw Error('Original archive receipt could not be verified.');
     const status=document.getElementById('test-archive-status'),content=document.getElementById('test-archive-content');
-    archivePanel().hidden=false;content.textContent='';reviewedArchive=null;
+    archivePanel().hidden=false;content.textContent='';discardReviewedArchive();
     if (['ARCHIVED','EXPIRED','STALE'].includes(packet.state)) {
       if(!expected.preview_digest)throw Error('Original archive receipt could not be verified.');
       if(packet.state==='ARCHIVED' && (!Number.isInteger(packet.archived_count) || packet.archived_count<1 || packet.archived_count>20)) throw Error('Archive count unavailable.');
@@ -668,7 +673,17 @@
       (record.current_employee_name||'Recorded employee')+' · '+(record.current_location_name||'Recorded location')+' · '+dateTime(record.current_started_at)+' — '+dateTime(record.current_ended_at)+' · '+record.session_uuid;list.append(item);}
     content.append(list);const reason=document.createElement('p');reason.textContent='Reason: '+packet.reason;content.append(reason);
     if(expected.preview_digest && !holdsArchiveReference(owner,expected))throw Error('This archive request is no longer pending.');
-    reviewedArchive={owner,generation,recovered:Boolean(expected.preview_digest),preview_id:packet.preview_id,preview_digest:packet.preview_digest};
+    reviewedArchive={owner,generation,expiresAt:Date.parse(packet.expires_at),recovered:Boolean(expected.preview_digest),preview_id:packet.preview_id,preview_digest:packet.preview_digest};
+    const view=reviewedArchive;
+    const expire=()=>{
+      if(pageClosed || reviewedArchive!==view || owner!==archiveRecoveryBinding() || generation!==archiveGeneration)return;
+      const remaining=view.expiresAt-Date.now();
+      if(remaining>0){archiveExpiryTimer=setTimeout(expire,Math.min(remaining,2147483647));return;}
+      discardReviewedArchive();
+      status.textContent='The archive preview expired. Select and review the records again.';
+      showArchiveRecoveryControl(owner);
+    };
+    archiveExpiryTimer=setTimeout(expire,Math.min(Math.max(0,view.expiresAt-Date.now()),2147483647));
     status.textContent='Review these records. Archiving excludes them from Insights and preserves their original history.';
     showArchiveRecoveryControl(owner,true);
   }
@@ -676,7 +691,7 @@
     const owner=archiveRecoveryBinding();
     if(pageClosed || archiveBusy || !owner)return;
     const generation=++archiveGeneration;
-    const view=reviewedArchive;reviewedArchive=null;archiveBusy=true;
+    const view=reviewedArchive;discardReviewedArchive();archiveBusy=true;
     const status=document.getElementById('test-archive-status'),panel=archivePanel();
     if(!panel){archiveBusy=false;return;}
     panel.hidden=false;archiveControls(false,false);
@@ -693,6 +708,7 @@
       }
       else if(action==='confirm') {
         if(!view || view.owner!==owner || view.generation!==generation-1) throw Error('Review your current selection first.');
+        if(Date.now()>=view.expiresAt)throw Error('The archive preview expired. Select and review the records again.');
         request={preview_id:view.preview_id,preview_digest:view.preview_digest};
         if(ids.length && !ids.includes(request.preview_id))throw Error('Check the previous archive first.');
         if(view.recovered){
@@ -720,7 +736,7 @@
   for(const action of ['preview','confirm','check'])archiveButton(action)?.addEventListener('click',()=>void archiveAction(action));
   document.getElementById('test-archive-request')?.addEventListener('change',()=>{
     if(archiveBusy)return;
-    archiveGeneration++;reviewedArchive=null;
+    archiveGeneration++;discardReviewedArchive();
     document.getElementById('test-archive-content').textContent='';
     showPendingArchive();
   });
@@ -763,7 +779,7 @@
             return;
           }
         }catch{/* Withdraw an unverifiable preview. */}
-        archiveGeneration++;reviewedArchive=null;
+        archiveGeneration++;discardReviewedArchive();
         document.getElementById('test-archive-content').textContent='';
       }
       archivePanel().hidden=true;showPendingArchive();

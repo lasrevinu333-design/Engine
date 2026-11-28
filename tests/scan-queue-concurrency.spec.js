@@ -389,6 +389,50 @@ test('acknowledged first observation then reopened cached refinement during inte
  }finally{releaseFirst();await context.close();}
 });
 
+for (const transition of ['replacement', 'withdrawal']) {
+  test('GPS capture refuses queued admission after assignment '+transition, async ({context}) => {
+    const calls = [];
+    await context.route('**/scan-api/rpc', route => {
+      calls.push(route.request().postDataJSON().fn);
+      return route.fulfill({json:{ok:true,data:{}}});
+    });
+    const page = await openHarness(context);
+    await page.evaluate(async ({device,id}) => {
+      const {createActiveGpsLifecycle} = await import('/mobile/src/custodial/active-gps-lifecycle.js');
+      const session = {client_session_id:id, device_id:device, location_code:'FIXTURE1', status:'active',
+        employee_id:'employee-a', offline_authority_assignment_epoch:7, context_id:'context-a'};
+      localStorage.setItem('session:'+id, JSON.stringify(session));
+      const locked = Promise.withResolvers();
+      void navigator.locks.request('memphis-scan-queue-v4', async () => {
+        window.releaseAdmission = Promise.withResolvers();
+        locked.resolve();
+        await window.releaseAdmission.promise;
+      });
+      await locked.promise;
+      const life = createActiveGpsLifecycle({storage:localStorage, deviceId:()=>device,
+        geolocation:{getCurrentPosition:cb=>cb({timestamp:Date.now(),coords:{latitude:35,longitude:-90,accuracy:5}})},
+        enqueue:action=>{window.capturedOwner=action.replay_binding.employee_id;return window.MemphisScanSync.enqueue(action);}});
+      window.captureResult = life.capture().finally(()=>life.dispose());
+    }, {device:DEVICE_ID,id:SESSION_ID});
+    await expect.poll(()=>page.evaluate(()=>window.capturedOwner)).toBe('employee-a');
+    await expect.poll(()=>page.evaluate(async()=>(await navigator.locks.query()).pending.some(l=>l.name==='memphis-scan-queue-v4'))).toBe(true);
+    const result = await page.evaluate(async ({id,transition}) => {
+      const key = 'session:'+id;
+      if (transition==='withdrawal') localStorage.removeItem(key);
+      else {
+        const session=JSON.parse(localStorage.getItem(key));
+        localStorage.setItem(key,JSON.stringify({...session,employee_id:'employee-b',offline_authority_assignment_epoch:8,context_id:'context-b'}));
+      }
+      window.releaseAdmission.resolve();
+      const result = await window.captureResult;
+      await window.MemphisScanSync.sync();
+      return {state:result.state, rows:await window.MemphisScanSync.listActions(), mark:localStorage.getItem('memphisCustodialLastQueuedGpsFixV1')};
+    }, {id:SESSION_ID,transition});
+    expect(result).toEqual({state:'session_changed',rows:[],mark:null});
+    expect(calls).not.toContain('tool_evaluate_location_proximity_v2');
+  });
+}
+
 test('cached active GPS across two document owners preserves the legacy protected queue original', async ({ context }) => {
   const one = await openHarness(context);
   const two = await openHarness(context);

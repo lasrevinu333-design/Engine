@@ -1167,6 +1167,14 @@
     const supplied = action.replay_binding && typeof action.replay_binding === 'object' ? action.replay_binding : {};
     const payload = action.payload && typeof action.payload === 'object' ? action.payload : {};
     const local = exactSessionForPayload(payload);
+    if (action.type === 'evaluate_location_proximity_v2' && action.gps_capture_scope &&
+        ['client_session_id','employee_id','assignment_epoch','snapshot_id','context_id','occurrence_id']
+          .every(key => Object.hasOwn(supplied, key))) {
+      return {client_session_id: safeText(supplied.client_session_id), employee_id: safeText(supplied.employee_id),
+        assignment_epoch: supplied.assignment_epoch, snapshot_id: safeText(supplied.snapshot_id),
+        context_id: safeText(supplied.context_id), occurrence_id: safeText(supplied.occurrence_id),
+        client_completion_id: safeText(supplied.client_completion_id || action.client_id || action.operation_id)};
+    }
     const epoch = supplied.assignment_epoch ?? local?.offline_authority_assignment_epoch ?? payload.p_snapshot_assignment_epoch;
     return {
       client_session_id: safeText(supplied.client_session_id || local?.client_session_id || local?.session_uuid || payload.p_client_session_id || payload.p_session_uuid),
@@ -2132,9 +2140,9 @@
     return result;
   }
 
-  async function checkpointForGpsAction(record) {
+  async function checkpointForGpsAction(record, options) {
     const {activeQueueCheckpoint} = await import('./mobile/src/custodial/active-gps-lifecycle.js');
-    return activeQueueCheckpoint(localStorage, record);
+    return activeQueueCheckpoint(localStorage, record, options);
   }
 
   async function enqueueUnlocked(action, expectedGeneration = null) {
@@ -2145,7 +2153,7 @@
     return mutateProtectedQueue(async context => {
       queueOpeningCheckpoint(context);
       const gpsCheckpoint = exactGpsOperationIdentity(record, record.operation_id)
-        ? await checkpointForGpsAction(record) : null;
+        ? await checkpointForGpsAction(record, {admission: Boolean(record.gps_capture_scope)}) : null;
       queueOpeningCheckpoint(context);
       return new Promise((resolve, reject) => {
         let tx = null;
@@ -2206,6 +2214,10 @@
         lookup.onsuccess = () => {
           try {
           queueOpeningCheckpoint(context);
+          if (record.type === 'evaluate_location_proximity_v2' && record.gps_capture_scope) {
+            if (!gpsCheckpoint?.isCurrent()) throw Object.assign(new Error('GPS capture authority changed.'), {code:'gps_capture_authority_changed'});
+            if (gpsCheckpoint.retiredByPredecessor()) throw Object.assign(new Error('GPS observation already retired.'), {code:'gps_capture_already_observed'});
+          }
           const existingRows = (lookup.result || []).map(normalizeRecord);
           const exactKey = existingRows.find((item) => item.logical_key === record.logical_key
             && safeText(item.semantic_fingerprint) === safeText(record.semantic_fingerprint));

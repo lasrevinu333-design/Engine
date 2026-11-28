@@ -77,10 +77,18 @@ function readCheckpoint(storage) {
   try { return JSON.parse(raw); } catch { return null; }
 }
 
+// A predecessor watermark is only a timestamp floor. It cannot identify a
+// delivered queue row or establish the newer snapshot, context or occurrence.
+function checkpointCovers(saved, scopeId, legacyScope, timestamp, nowMs) {
+  return (saved?.scopeId === scopeId || saved?.scopeId === legacyScope)
+    && Number.isSafeInteger(saved.timestamp) && saved.timestamp >= timestamp
+    && saved.timestamp <= nowMs + FUTURE_TOLERANCE_MS;
+}
+
 // Use the same protected watermark for producer admission and acknowledged outbox
 // retirement. Only the active session may advance it. An unrelated queued session
 // must never replace the current observation.
-export async function activeQueueCheckpoint(storage, action) {
+export async function activeQueueCheckpoint(storage, action, { admission = false } = {}) {
   const p = action.payload, binding = action.replay_binding;
   const timestamp = Date.parse(p.p_observed_at);
   const session = resolveActiveGpsSession(storage, p.p_device_identifier).session;
@@ -88,14 +96,20 @@ export async function activeQueueCheckpoint(storage, action) {
       || session.locationCode !== p.p_location_code || binding.client_session_id !== session.clientSessionId
       || clean(binding.snapshot_id) !== session.snapshotId || clean(binding.context_id) !== session.contextId
       || clean(binding.occurrence_id) !== session.occurrenceId || binding.assignment_epoch !== session.assignmentEpoch
-      || ((binding.employee_id || !action.gps_capture_scope) && (binding.employee_id || null) !== session.employeeId)) return null;
+      || ((admission || binding.employee_id || !action.gps_capture_scope) && (binding.employee_id || null) !== session.employeeId)) return null;
   const scopeId = await fixIdentity(session, null);
   // Older queued rows used the original scope hash. Their saved replay binding
   // above still has to match the active owner before retirement.
+  const legacyScope = await fixIdentity(session, null, [], true);
   if (action.gps_capture_scope && action.gps_capture_scope !== scopeId
-      && action.gps_capture_scope !== await fixIdentity(session, null, [], true)) return null;
+      && (admission || action.gps_capture_scope !== legacyScope)) return null;
   const current = () => JSON.stringify(resolveActiveGpsSession(storage, session.deviceId).session) === JSON.stringify(session);
   return {
+    isCurrent: current,
+    retiredByPredecessor() {
+      const saved = readCheckpoint(storage);
+      return legacyScope !== scopeId && saved?.scopeId === legacyScope && checkpointCovers(saved, scopeId, legacyScope, timestamp, Date.now());
+    },
     deliveredRow() {
       if (!current()) return null;
       const saved = readCheckpoint(storage);
@@ -106,7 +120,9 @@ export async function activeQueueCheckpoint(storage, action) {
     acknowledge(queueId) {
       if (!current() || timestamp > Date.now() + FUTURE_TOLERANCE_MS) return;
       const saved = readCheckpoint(storage);
-      if (saved?.scopeId === scopeId && saved.timestamp > timestamp && saved.timestamp <= Date.now() + FUTURE_TOLERANCE_MS) return;
+      // This row's matching binding and server ACK establish its queue ID.
+      // Preserve any later observation, including one from the predecessor.
+      if (checkpointCovers(saved, scopeId, legacyScope, timestamp, Date.now()) && saved.timestamp > timestamp) return;
       storage.setItem(LAST_QUEUED_FIX, JSON.stringify({scopeId, timestamp, queueId}));
     },
   };
@@ -207,8 +223,8 @@ export function createActiveGpsLifecycle({
         return Object.freeze({ state: 'gps_future_clock' });
       }
       const observedAt = new Date(sample.timestamp).toISOString();
-      const [scopeId, fixId] = await Promise.all([
-        fixIdentity(requested, null),
+      const [scopeId, legacyScope, fixId] = await Promise.all([
+        fixIdentity(requested, null), fixIdentity(requested, null, [], true),
         fixIdentity(requested, observedAt, [sample.latitude, sample.longitude, sample.accuracy]),
       ]);
       // Serialize selection across employee documents. The only extra retained
@@ -222,8 +238,7 @@ export function createActiveGpsLifecycle({
         // A cached position can predate the latest one even after a page
         // restart. A clock correction still admits new work if the watermark
         // is outside the existing future tolerance.
-        if (previous?.scopeId === scopeId && Number.isSafeInteger(previous.timestamp)
-            && previous.timestamp <= nowMs + FUTURE_TOLERANCE_MS && sample.timestamp <= previous.timestamp) {
+        if (checkpointCovers(previous, scopeId, legacyScope, sample.timestamp, nowMs)) {
           return Object.freeze({ state: 'duplicate_capture' });
         }
         const eventId = `gps:${requested.clientSessionId}:${fixId}`;
@@ -239,14 +254,18 @@ export function createActiveGpsLifecycle({
           p_observed_at: observedAt,
         });
         await enqueue(Object.freeze({ type: 'evaluate_location_proximity_v2', client_id: eventId, payload,
-          gps_capture_scope: scopeId }));
+          gps_capture_scope: scopeId, replay_binding: Object.freeze({
+            client_session_id: requested.clientSessionId, employee_id: requested.employeeId,
+            assignment_epoch: requested.assignmentEpoch, snapshot_id: requested.snapshotId,
+            context_id: requested.contextId, occurrence_id: requested.occurrenceId,
+          }) }));
         // If the document dies before this checkpoint, the protected outbox
         // still matches the first row by authority, session and observation
         // time. Distinct measurement bytes also have distinct operation IDs.
         await writeCheckpoint(() => {
           if (JSON.stringify(current().session) !== JSON.stringify(requested)) return;
           const saved = readCheckpoint(storage);
-          if (saved?.scopeId === scopeId && saved.timestamp >= sample.timestamp && saved.timestamp <= nowMs + FUTURE_TOLERANCE_MS) return;
+          if (checkpointCovers(saved, scopeId, legacyScope, sample.timestamp, nowMs)) return;
           storage.setItem(LAST_QUEUED_FIX, JSON.stringify({scopeId, timestamp:sample.timestamp}));
         });
         lastSessionId = requested.clientSessionId;
@@ -255,6 +274,8 @@ export function createActiveGpsLifecycle({
         return Object.freeze({ state: 'queued', payload });
       });
     }).catch((error) => {
+      if (error?.code === 'gps_capture_authority_changed') return Object.freeze({ state: 'session_changed' });
+      if (error?.code === 'gps_capture_already_observed') return Object.freeze({ state: 'duplicate_capture' });
       if(!disposed)onStatus({ state: 'queue_unavailable', sessionId: requested.clientSessionId });
       return Object.freeze({ state: 'queue_unavailable', error });
     }).finally(() => { flight = null; });

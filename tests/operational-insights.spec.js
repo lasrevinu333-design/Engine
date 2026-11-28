@@ -323,6 +323,37 @@ for(const terminalState of ['ARCHIVED','STALE','EXPIRED']){
  });
 }
 
+test('archive confirmation checks expiry again before saving or posting',async({page,baseURL})=>{
+  await page.route('**/*',route=>new URL(route.request().url()).origin===baseURL?route.continue():route.abort());
+  await installBackend(page);
+  const auth=authPayload();auth.session.managerSession.claimed_manager_id=auth.session.claimedAccount.accountId;
+  await page.route('**/custodial-leadership-api/session',route=>route.fulfill({json:auth}));
+  const original={...sessions[0],session_uuid:'synthetic-expiring-preview',device_id:'00000000-0000-4000-8000-000000000915'};
+  await page.route('**/analytics-api/session-facts**',route=>route.fulfill({json:{ok:true,data:[original]}}));
+  const actions=[],expiresAt=Date.now()+60000;
+  await page.route('**/admin-api/custodial/insights/archive/*',route=>{
+    actions.push(new URL(route.request().url()).pathname.split('/').at(-1));
+    const req=route.request().postDataJSON();
+    return route.fulfill({json:{ok:true,contract_version:'insights.archive.v1',data:{
+      ...req,state:'PREVIEW',preview_digest:'c'.repeat(64),expires_at:new Date(expiresAt).toISOString(),records:req.selections
+    }}});
+  });
+  await page.goto(baseURL+'/operational-insights.html#panel-cleanings');
+  await page.locator('[data-test-record-select]').first().check();
+  await page.locator('#test-archive-reason').fill('Synthetic test cleaning');
+  await page.locator('#preview-test-archive').click();
+  await expect(page.locator('#confirm-test-archive')).toBeVisible();
+  await page.evaluate(expiresAt=>{
+    const realNow=Date.now;
+    try {Date.now=()=>expiresAt;document.getElementById('confirm-test-archive').click();}
+    finally {Date.now=realNow;}
+  },expiresAt);
+  await expect(page.locator('#confirm-test-archive')).toBeHidden();
+  await expect(page.locator('#test-archive-status')).toContainText('expired');
+  expect(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('custodial.insights.original-archive.v2.')))).toEqual([]);
+  expect(actions).toEqual(['preview']);
+});
+
 test('held request reviewed in one tab after a matching terminal check in another tab',async({browser,baseURL})=>{
  const ctx=await browser.newContext({serviceWorkers:'block'});
  try{
