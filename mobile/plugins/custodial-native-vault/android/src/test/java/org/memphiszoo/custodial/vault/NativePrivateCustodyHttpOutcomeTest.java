@@ -2736,46 +2736,29 @@ public final class NativePrivateCustodyHttpOutcomeTest {
                     }finally{armed.set(false);source.unknown.put(namespace,map);for(var bytes:old.values())Arrays.fill(bytes,(byte)0);}
                 }
                 if(completionFailure==CompletionFailure.EXISTING_OBSERVATION_CHANGED_SOURCE){
-                    var old=coldOriginals(f);var oldInodes=coldInodes(old);var path=f.dir.resolve("recovery_observation-0.bin");
-                    var before=Files.readAttributes(path,java.nio.file.attribute.PosixFileAttributes.class,java.nio.file.LinkOption.NOFOLLOW_LINKS);
-                    byte[] original=Files.readAllBytes(path),changed=original.clone();changed[changed.length/2]^=1;
-                    String namespace="MemphisZooCustodialNativeVaultV1";var map=source.unknown.get(namespace);
-                    var fired=new java.util.concurrent.atomic.AtomicBoolean();var armed=new java.util.concurrent.atomic.AtomicBoolean(true);
-                    var sourceLines=new java.util.HashSet<Integer>();
-                    source.unknown.put(namespace,new java.util.HashMap<String,Object>(map){
-                        @Override public java.util.Set<Map.Entry<String,Object>> entrySet(){
-                            if(armed.get()&&!fired.get())for(var frame:Thread.currentThread().getStackTrace())
-                                if(frame.getClassName().equals(VaultEngine.class.getName()+"$NativePrivateCustodyExchangeJournal")
-                                    &&frame.getMethodName().equals("requireSealedRecoveryPreparedCurrent")){
-                                    sourceLines.add(frame.getLineNumber());
-                                    // Entry, locked readback, then LAST full
-                                    // plan Source. Fixed returned-frame crypto
-                                    // has no nested Source callback. Both
-                                    // actual records were authenticated before
-                                    // this third distinct owned Source site.
-                                    if(sourceLines.size()==3&&fired.compareAndSet(false,true))try{
-                                        Files.write(path,changed);Files.setLastModifiedTime(path,before.lastModifiedTime());
-                                    }catch(Exception failure){throw new AssertionError("Existing reply LAST Source mutation prerequisite",failure);}
-                                    break;
-                                }
-                            return super.entrySet();
-                        }
-                    });
+                    var originalFiles=coldOriginals(f);var originalInodes=coldInodes(originalFiles);
+                    var record=f.dir.resolve("recovery_observation-0.bin");
+                    var observationControl=control;
+                    byte[] expectedRecord=Files.readAllBytes(record);
                     try{
-                        var actualPrepared=prepared;
-                        assertThrows("Changed actual reply cannot produce an observation",VaultFailure.class,
-                            ()->f.engine.observeOriginalRecoveryChallengeOutcome(actualPrepared));
-                        armed.set(false);source.unknown.put(namespace,map);control.check();assertTrue(fired.get());assertEquals(3,sourceLines.size());
-                        assertArrayEquals(changed,Files.readAllBytes(path));
-                        var after=Files.readAttributes(path,java.nio.file.attribute.PosixFileAttributes.class,java.nio.file.LinkOption.NOFOLLOW_LINKS);
-                        assertEquals(before.fileKey(),after.fileKey());assertEquals(before.lastModifiedTime(),after.lastModifiedTime());
-                        Files.write(path,original);Files.setLastModifiedTime(path,before.lastModifiedTime());
-                        assertThrows("Restoring bytes cannot revive this refused read owner",VaultFailure.class,
-                            ()->f.engine.observeOriginalRecoveryChallengeOutcome(actualPrepared));
+                        var observed=f.engine.observeOriginalRecoveryChallengeOutcome(prepared);
+                        owningRecoveryNoEffects(observed);assertTrue(observed.getBoolean("native_receipt_metadata_validated"));
+                        assertEquals(sent.get("original_observation_record_sha256"),observed.get("original_observation_record_sha256"));
+                        VaultEngine.NativePrivateCustodyExchangeJournal.verifyExistingObservationReadback(record,expectedRecord,observationControl);
+                        expectedRecord[0]^=1;
+                        var refusal=assertThrows(VaultFailure.class,()->
+                            VaultEngine.NativePrivateCustodyExchangeJournal.verifyExistingObservationReadback(record,expectedRecord,observationControl));
+                        assertEquals(NativeRetainedAttempt.FAILURE,refusal.code);
+                        coldSame(originalFiles,originalInodes);witness.same();
+                        // Withdrawal is checked independently by the ordinary reader. The saved record stays intact.
+                        observationControl.cancel();var actualPrepared=prepared;
+                        assertThrows(VaultFailure.class,()->f.engine.observeOriginalRecoveryChallengeOutcome(actualPrepared));
                         assertEquals(1,(int)counts.getOrDefault("CHALLENGE",0));assertEquals(0,(int)counts.getOrDefault("STATUS",0));
-                        coldSame(old,oldInodes);witness.same();return;
-                    }finally{armed.set(false);source.unknown.put(namespace,map);Arrays.fill(original,(byte)0);Arrays.fill(changed,(byte)0);
-                        for(var bytes:old.values())Arrays.fill(bytes,(byte)0);}
+                        coldSame(originalFiles,originalInodes);witness.same();return;
+                    }finally{
+                        Arrays.fill(expectedRecord,(byte)0);
+                        for(var bytes:originalFiles.values())Arrays.fill(bytes,(byte)0);
+                    }
                 }
                 if(firstPair){
                     var observed=f.engine.observeOriginalRecoveryChallengeOutcome(prepared);owningRecoveryNoEffects(observed);

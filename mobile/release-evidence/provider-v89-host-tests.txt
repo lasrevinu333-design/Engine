@@ -1,11 +1,11 @@
 Frontend source parent 2f2ec79479e17556b9d969239207d209dcfba9d1
-Local successor to d631bf291c4960cb2d5394c78125347d92a1fb3a
+Local successor to 4ce1918e9c23ce372a87ebbd654b11d7bd0cf0d6
 Registration coordinator regression source SHA-256 374536c55aaab95ce65fb03298d91215d347953af89c823eba8ea44336f0d7d1
 Android API 36 JVM source fixture. Classes compiled from the current native production and test source.
 NativeProviderClockOwnerTest, NativeProviderTimeTest, NativeProviderJobLifecycleTest, NativeProviderRuntimeOwnerTest, NativeProviderBestEffortTest, NativeProviderAudioSequenceTest, NativeProviderCompositionTest, NativeProviderFirebaseDispatchTest, NativeProviderRegistrationCoordinatorTest, ProviderRecordStoreTest, NativeProviderJournalTest, NativeProviderPayloadTest, NativeProviderDeliveryCensusTest, NativeProviderDeliveryCensusCompositionTest, HttpsEnrollmentTransportTest, OfflineAuthorityTimeTest, VaultSnapshotCodecTest
 JUnit version 4.13.2
 ...............................................................................................................................................................................................................................................................
-Time: 25.129
+Time: 12.846
 
 OK (255 tests)
 NativeRetainedEnrollmentRealmStoreTest

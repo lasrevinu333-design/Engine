@@ -33,7 +33,7 @@ final class NativeProviderReviewedReleases {
                     "54d3a2f47a70aba0cad96477704feb38b63d7794593a91ee7cd1c223fd1ba952", "7d8facfcd9230f4dd1b6f54b6e6d35c52e220e33eefe8b390bb6c7241c9e866f"),
                 new NativeProviderReleaseAdmission.Release(89L, "1.0.0",
                     NativeProviderTime.Profile.androidBestEffort("android-elapsed-best-effort.karen-api36.v1", new NativeProviderTime.Platform("android.os.SystemClock.elapsedRealtime/API-36", "motorola/kansas_g_sys/kansas:16/W1VKS36H.9-12-9-8-4/f30e05-4b081e:user/release-keys", "motorola/moto g - 2025/kansas/mt6835"), "ceda8cf79449c02fe434880ac76b3e8674414e2f1306006e7ea7ec90464ff798"),
-                    "54d3a2f47a70aba0cad96477704feb38b63d7794593a91ee7cd1c223fd1ba952", "278672867503a8847d3d7fb6a1fb834041fd52c06fa0a965f0fb283a03c58d01")
+                    "54d3a2f47a70aba0cad96477704feb38b63d7794593a91ee7cd1c223fd1ba952", "fde8f07bfe81f7c1674af7db720cefbc676556a9d15b7c047befdea2e157b6a5")
             };
         } catch (VaultFailure invalid) { throw new ExceptionInInitializerError(invalid); }
     }

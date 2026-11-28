@@ -118,7 +118,7 @@
       "version_code": 89,
       "version_name": "1.0.0",
       "backend_protocol_evidence_sha256": "54d3a2f47a70aba0cad96477704feb38b63d7794593a91ee7cd1c223fd1ba952",
-      "composition_evidence_sha256": "278672867503a8847d3d7fb6a1fb834041fd52c06fa0a965f0fb283a03c58d01",
+      "composition_evidence_sha256": "fde8f07bfe81f7c1674af7db720cefbc676556a9d15b7c047befdea2e157b6a5",
       "clock_fingerprint": "a553099d48713282b58a9bb9e07dd51f0bce32471d60de208c2c13aa1b69d785",
       "policy": {
         "engine": "com.google.android.tts",

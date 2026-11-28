@@ -5271,17 +5271,7 @@ final class VaultEngine {
             private void requireExact(java.nio.file.attribute.PosixFileAttributes[] before)throws Exception {
                 requireSlots();
                 for(int i=0;i<originals.length;i++){
-                    read.control.check();byte[] actual=new byte[encoded[i].length];
-                    try{
-                        try(var input=java.nio.channels.FileChannel.open(originals[i].identity.file,java.nio.file.StandardOpenOption.READ,
-                            java.nio.file.LinkOption.NOFOLLOW_LINKS)){
-                            if(input.size()!=actual.length)throw retainedFailure();var buffer=java.nio.ByteBuffer.wrap(actual);long started=System.nanoTime();
-                            while(buffer.hasRemaining()){
-                                read.control.check();if(System.nanoTime()-started>30_000_000_000L||input.read(buffer)<=0)throw retainedFailure();
-                            }
-                            if(input.read(java.nio.ByteBuffer.allocate(1))!=-1||!java.util.Arrays.equals(encoded[i],actual))throw retainedFailure();
-                        }
-                    }finally{java.util.Arrays.fill(actual,(byte)0);}
+                    verifyExistingObservationReadback(originals[i].identity.file, encoded[i], read.control);
                     for(var old:before)if(originals[i].identity.fileKey.equals(old.fileKey()))throw retainedFailure();
                     requireAttributes(i);
                 }
@@ -5308,6 +5298,20 @@ final class VaultEngine {
                 }
                 leave();if(primary instanceof Error)throw (Error)primary;if(primary!=null)throw (RuntimeException)primary;
             }
+        }
+        static void verifyExistingObservationReadback(java.nio.file.Path record, byte[] expected,
+            NativePrivateCustodyFrameReadControl control) throws Exception {
+            control.check();byte[] actual=new byte[expected.length];
+            try{
+                try(var input=java.nio.channels.FileChannel.open(record,java.nio.file.StandardOpenOption.READ,
+                    java.nio.file.LinkOption.NOFOLLOW_LINKS)){
+                    if(input.size()!=actual.length)throw retainedFailure();var buffer=java.nio.ByteBuffer.wrap(actual);long started=System.nanoTime();
+                    while(buffer.hasRemaining()){
+                        control.check();if(System.nanoTime()-started>30_000_000_000L||input.read(buffer)<=0)throw retainedFailure();
+                    }
+                    if(input.read(java.nio.ByteBuffer.allocate(1))!=-1||!java.util.Arrays.equals(expected,actual))throw retainedFailure();
+                }
+            }finally{java.util.Arrays.fill(actual,(byte)0);}
         }
         private RecoveryObservationResult readActualRecoveryObservation(NativeSameOriginalRecoveryPreparedRequest prepared)throws VaultFailure {
             if(prepared==null||prepared.owner==null||!Thread.holdsLock(prepared.owner))throw retainedFailure();

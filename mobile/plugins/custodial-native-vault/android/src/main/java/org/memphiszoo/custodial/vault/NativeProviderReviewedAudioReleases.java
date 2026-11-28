@@ -32,7 +32,7 @@ final class NativeProviderReviewedAudioReleases {
                     "54d3a2f47a70aba0cad96477704feb38b63d7794593a91ee7cd1c223fd1ba952", "7d8facfcd9230f4dd1b6f54b6e6d35c52e220e33eefe8b390bb6c7241c9e866f",
                     new NativeProviderAudioPolicy("com.google.android.tts", "en-us-x-iol-local", 900, "baf1e5dc9bda891e8482a8369ce339783012324e48120206801eb096e8ffef98", "89284af13afbbf2db7c2404d328aaf45ba8b98e093580db15f1c9fad80fa5f82")),
                 new NativeProviderAudioAdmission.Entry(89L, "1.0.0", "a553099d48713282b58a9bb9e07dd51f0bce32471d60de208c2c13aa1b69d785",
-                    "54d3a2f47a70aba0cad96477704feb38b63d7794593a91ee7cd1c223fd1ba952", "278672867503a8847d3d7fb6a1fb834041fd52c06fa0a965f0fb283a03c58d01",
+                    "54d3a2f47a70aba0cad96477704feb38b63d7794593a91ee7cd1c223fd1ba952", "fde8f07bfe81f7c1674af7db720cefbc676556a9d15b7c047befdea2e157b6a5",
                     new NativeProviderAudioPolicy("com.google.android.tts", "en-us-x-iol-local", 900, "baf1e5dc9bda891e8482a8369ce339783012324e48120206801eb096e8ffef98", "89284af13afbbf2db7c2404d328aaf45ba8b98e093580db15f1c9fad80fa5f82"))
             };
         } catch (VaultFailure invalid) { throw new ExceptionInInitializerError(invalid); }
