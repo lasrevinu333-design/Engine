@@ -118,7 +118,7 @@
       "version_code": 89,
       "version_name": "1.0.0",
       "backend_protocol_evidence_sha256": "54d3a2f47a70aba0cad96477704feb38b63d7794593a91ee7cd1c223fd1ba952",
-      "composition_evidence_sha256": "050f9e1d7af6a9314eec43225911a1cb715e638a65cc58bacc5637faac44f355",
+      "composition_evidence_sha256": "278672867503a8847d3d7fb6a1fb834041fd52c06fa0a965f0fb283a03c58d01",
       "profile": {
         "id": "android-elapsed-best-effort.karen-api36.v1",
         "api": "android.os.SystemClock.elapsedRealtime/API-36",

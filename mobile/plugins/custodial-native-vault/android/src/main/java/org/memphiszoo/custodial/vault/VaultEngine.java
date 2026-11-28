@@ -7284,28 +7284,15 @@ final class VaultEngine {
                         if(result==null)throw retainedFailure();
                         var authenticated=java.nio.file.Files.readAttributes(committed,java.nio.file.attribute.PosixFileAttributes.class,
                             java.nio.file.LinkOption.NOFOLLOW_LINKS);
-                        requireAppendOwner(plan,rootKey,dirKey,lockKey,c,held);plan.requireCurrent();if(control!=null)control.check();
-                        if(!"COMMITTED".equals(result.phase)||!createdKey.equals(result.identity.fileKey)
-                            ||!rootKey.equals(result.identity.rootKey)||!dirKey.equals(result.identity.dirKey)
-                            ||!lockKey.equals(result.identity.lockKey)||exists(pending)||!document.equals(result.document)
-                            ||!java.util.Arrays.equals(encoded,result.encoded))throw retainedFailure();
-                        byte[] actual=new byte[encoded.length];
-                        try{
-                            try(var input=java.nio.channels.FileChannel.open(committed,java.nio.file.StandardOpenOption.READ,
-                                java.nio.file.LinkOption.NOFOLLOW_LINKS)){
-                                if(control!=null)control.check();
-                                if(input.size()!=actual.length)throw retainedFailure();
-                                var readback=java.nio.ByteBuffer.wrap(actual);long started=System.nanoTime();
-                                while(readback.hasRemaining()){
-                                    if(control!=null)control.check();
-                                    if(System.nanoTime()-started>30_000_000_000L||input.read(readback)<=0)throw retainedFailure();
-                                    if(control!=null)control.check();
-                                }
-                                if(control!=null)control.check();
-                                if(input.read(java.nio.ByteBuffer.allocate(1))!=-1||!java.util.Arrays.equals(encoded,actual))throw retainedFailure();
-                                if(control!=null)control.check();
-                            }
-                        }finally{java.util.Arrays.fill(actual,(byte)0);}
+                        requireAppendOwner(plan,rootKey,dirKey,lockKey,c,held);
+                        final byte[] expected = encoded;
+                        verifyAppendReadback(committed,expected,control,()->{
+                            plan.requireCurrent();if(control!=null)control.check();
+                            if(!"COMMITTED".equals(result.phase)||!createdKey.equals(result.identity.fileKey)
+                                ||!rootKey.equals(result.identity.rootKey)||!dirKey.equals(result.identity.dirKey)
+                                ||!lockKey.equals(result.identity.lockKey)||exists(pending)||!document.equals(result.document)
+                                ||!java.util.Arrays.equals(expected,result.encoded))throw retainedFailure();
+                        });
                         // Fixed path/phase/identity checks only after raw IO;
                         // never call Source/key again before returning DATA.
                         requireAppendOwner(plan,rootKey,dirKey,lockKey,c,held);
@@ -7343,6 +7330,31 @@ final class VaultEngine {
                     else if(cleanup instanceof VaultFailure)throw (VaultFailure)cleanup;
                     else if(cleanup instanceof Error)throw (Error)cleanup;else throw (RuntimeException)cleanup;}
             }
+        }
+        @FunctionalInterface
+        interface AppendValidation { void check() throws Exception; }
+
+        // Keep validation and the durable byte comparison in one ordered operation.
+        static void verifyAppendReadback(java.nio.file.Path committed, byte[] encoded,
+            NativePrivateCustodyFrameReadControl control, AppendValidation validation) throws Exception {
+            validation.check();
+            byte[] actual=new byte[encoded.length];
+            try{
+                try(var input=java.nio.channels.FileChannel.open(committed,java.nio.file.StandardOpenOption.READ,
+                    java.nio.file.LinkOption.NOFOLLOW_LINKS)){
+                    if(control!=null)control.check();
+                    if(input.size()!=actual.length)throw retainedFailure();
+                    var readback=java.nio.ByteBuffer.wrap(actual);long started=System.nanoTime();
+                    while(readback.hasRemaining()){
+                        if(control!=null)control.check();
+                        if(System.nanoTime()-started>30_000_000_000L||input.read(readback)<=0)throw retainedFailure();
+                        if(control!=null)control.check();
+                    }
+                    if(control!=null)control.check();
+                    if(input.read(java.nio.ByteBuffer.allocate(1))!=-1||!java.util.Arrays.equals(encoded,actual))throw retainedFailure();
+                    if(control!=null)control.check();
+                }
+            }finally{java.util.Arrays.fill(actual,(byte)0);}
         }
         private void requireAppendOwner(NativePrivateCustodyChunkIdentityPlan plan,Object rootKey,Object dirKey,Object lockKey,
             java.nio.channels.FileChannel channel,java.nio.channels.FileLock held)throws Exception {

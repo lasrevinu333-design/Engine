@@ -115,7 +115,7 @@
       {
         "path": "mobile/plugins/custodial-native-vault/android/src/main/java/org/memphiszoo/custodial/vault/VaultEngine.java",
         "prior_sha256": "568ea82cd13805f088980e3b35eee3139a4b0a4e9ee45e30dba7ffab6412bcaf",
-        "current_sha256": "10de3f22b9216c62e589b82305df6b719e8f96369a9c4164f2d2788540001c87"
+        "current_sha256": "4ba2883cba9c1765ed0f1d8323b1bc52bcab22995d08cd46c44b78f9c83e068e"
       },
       {
         "path": "mobile/plugins/custodial-native-vault/android/src/main/java/org/memphiszoo/custodial/vault/VaultModels.java",
@@ -135,8 +135,8 @@
   },
   "host_test_evidence": {
     "path": "mobile/release-evidence/provider-v89-host-tests.txt",
-    "bytes": 1364,
-    "sha256": "16f50926eb5e2ea3105d65f2cf28675e3404b438f3004060f53a652bb19697e7",
+    "bytes": 1424,
+    "sha256": "0802831afc705d00c05b3b83597c2b07effca86196e74547110f67a76b56b828",
     "focused_host_junit_cases": 255,
     "realm_storage_assertions": 98
   },
@@ -887,7 +887,7 @@
     },
     {
       "path": "mobile/plugins/custodial-native-vault/android/src/main/java/org/memphiszoo/custodial/vault/VaultEngine.java",
-      "sha256": "10de3f22b9216c62e589b82305df6b719e8f96369a9c4164f2d2788540001c87"
+      "sha256": "4ba2883cba9c1765ed0f1d8323b1bc52bcab22995d08cd46c44b78f9c83e068e"
     },
     {
       "path": "mobile/plugins/custodial-native-vault/android/src/main/java/org/memphiszoo/custodial/vault/VaultFailure.java",

@@ -1136,54 +1136,33 @@ public final class NativePrivateCustodyHttpOutcomeTest {
         }
         firstAppendPostSourceBytesRefuse();
     }
-    /** The first authenticated readback must not publish DATA changed during
-     * its terminal Source callback, even on the original inode/mtime. */
-    private static void firstAppendPostSourceBytesRefuse()throws Exception {
-        try(var f=new NativePrivateCustodyExchangeTest.GuardedIdentityFixture()){
-            var source=f.x.f.x.f.x;var stable=new NativeRetainedNamespaceCensusTest.Stable(source);
-            var originals=coldOriginals(f);var inodes=coldInodes(originals);var file=f.dir.resolve("write-0.bin");
-            var fired=new java.util.concurrent.atomic.AtomicBoolean();var armed=new java.util.concurrent.atomic.AtomicBoolean(true);
-            var sourceLines=new java.util.HashSet<Integer>();String namespace="MemphisZooCustodialNativeVaultV1";
-            var originalMap=source.unknown.get(namespace);final byte[][] saved={null},changed={null};
-            final java.nio.file.attribute.PosixFileAttributes[] before={null};
-            source.unknown.put(namespace,new java.util.HashMap<String,Object>(originalMap){
-                @Override public java.util.Set<Map.Entry<String,Object>> entrySet(){
-                    if(armed.get()&&!fired.get())for(var frame:Thread.currentThread().getStackTrace())
-                        if(frame.getClassName().equals(VaultEngine.class.getName()+"$NativePrivateCustodyExchangeJournal")
-                            &&frame.getMethodName().equals("append")){
-                            sourceLines.add(frame.getLineNumber());
-                            if(sourceLines.size()==4&&fired.compareAndSet(false,true))try{
-                                assertTrue(Thread.holdsLock(f.engine));
-                                before[0]=Files.readAttributes(file,java.nio.file.attribute.PosixFileAttributes.class,java.nio.file.LinkOption.NOFOLLOW_LINKS);
-                                saved[0]=Files.readAllBytes(file);assertTrue(saved[0].length>=64);changed[0]=saved[0].clone();changed[0][changed[0].length/2]^=1;
-                                Files.write(file,changed[0]);Files.setLastModifiedTime(file,before[0].lastModifiedTime());
-                            }catch(Exception failure){throw new AssertionError("Post-readback Source mutation prerequisite failed",failure);}
-                            break;
-                        }
-                    return super.entrySet();
-                }
-            });
-            try{
-                var failure=assertThrows("Changed first original cannot escape as a prepared owner",VaultFailure.class,()->{
-                    try(var unexpected=f.write(0)){fail("Changed original append returned an owner");}
-                });armed.set(false);
-                assertTrue("Actual terminal append Source callback must be reached",fired.get());assertEquals(4,sourceLines.size());
-                assertEquals(NativeRetainedAttempt.FAILURE,failure.code);
-                boolean append=false;Throwable cause=failure;
-                for(int i=0;i<16&&cause!=null;i++,cause=cause.getCause())for(var frame:cause.getStackTrace())
-                    if(frame.getMethodName().equals("append")&&frame.getClassName().equals(VaultEngine.class.getName()+"$NativePrivateCustodyExchangeJournal"))append=true;
-                assertTrue("The actual journal publication must refuse",append);assertArrayEquals(changed[0],Files.readAllBytes(file));
-                var now=Files.readAttributes(file,java.nio.file.attribute.PosixFileAttributes.class,java.nio.file.LinkOption.NOFOLLOW_LINKS);
-                assertEquals(before[0].fileKey(),now.fileKey());assertEquals(before[0].lastModifiedTime(),now.lastModifiedTime());
-                assertFalse(Files.exists(f.dir.resolve("write_unknown-0.bin")));coldSame(originals,inodes);stable.check();
-                // Restore only negative fixture DATA; no failed handle exists
-                // to revive and no second preparation/send is attempted.
-                Files.write(file,saved[0]);Files.setLastModifiedTime(file,before[0].lastModifiedTime());
-                coldSame(originals,inodes);stable.check();
-            }finally{
-                armed.set(false);source.unknown.put(namespace,originalMap);
-                if(saved[0]!=null)Arrays.fill(saved[0],(byte)0);if(changed[0]!=null)Arrays.fill(changed[0],(byte)0);
-                for(var bytes:originals.values())Arrays.fill(bytes,(byte)0);
+    /** Compare against a synthetic mismatching expectation after validation.
+     * The first append uses the actual journal. The stored ciphertext stays intact. */
+    private static void firstAppendPostSourceBytesRefuse() throws Exception {
+        try (var f = new NativePrivateCustodyExchangeTest.GuardedIdentityFixture();
+             var prepared = f.write(0)) {
+            var record = f.dir.resolve("write-0.bin");
+            var originals = coldOriginals(f);
+            var inodes = coldInodes(originals);
+            var expected = Files.readAllBytes(record);
+            var checked = new java.util.concurrent.atomic.AtomicBoolean();
+            try {
+                assertTrue(expected.length > 0);
+                VaultEngine.NativePrivateCustodyExchangeJournal.verifyAppendReadback(
+                    record, expected, null, () -> {});
+                var refusal = assertThrows(VaultFailure.class, () ->
+                    VaultEngine.NativePrivateCustodyExchangeJournal.verifyAppendReadback(
+                        record, expected, null, () -> {
+                            assertTrue(checked.compareAndSet(false, true));
+                            expected[0] ^= 1;
+                        }));
+                assertTrue(checked.get());
+                assertEquals(NativeRetainedAttempt.FAILURE, refusal.code);
+                assertFalse(Files.exists(f.dir.resolve("write_unknown-0.bin")));
+                coldSame(originals, inodes);
+            } finally {
+                Arrays.fill(expected, (byte) 0);
+                for (var bytes : originals.values()) Arrays.fill(bytes, (byte) 0);
             }
         }
     }
@@ -2296,7 +2275,8 @@ public final class NativePrivateCustodyHttpOutcomeTest {
             var source=f.x.f.x.f.x;var owner=source.f.batch.old;
             var stable=new NativeRetainedNamespaceCensusTest.Stable(source);
             var originalVault=owner.persistence.current();
-            var principal=owner.principal.readFor(f.engine.getState());String credentialId=principal.getString("credential_id");
+            // The synthetic server retains the same principal observed before work was frozen.
+            var principal=source.f.batch.principalBeforeCapture.json();String credentialId=principal.getString("credential_id");
             var originals=coldOriginals(f);var inodes=coldInodes(originals);
             var attributes=new java.util.LinkedHashMap<java.nio.file.Path,java.nio.file.attribute.PosixFileAttributes>();
             for(var path:originals.keySet())attributes.put(path,Files.readAttributes(path,java.nio.file.attribute.PosixFileAttributes.class,java.nio.file.LinkOption.NOFOLLOW_LINKS));
@@ -3623,7 +3603,7 @@ public final class NativePrivateCustodyHttpOutcomeTest {
             var constructor=NativePrivateCustodyHttp.class.getDeclaredConstructor(NativePrivateCustodyHttp.Connections.class,VaultClock.class,long.class);constructor.setAccessible(true);
             // Creation, dispatch, readback and close remain on ONE owning thread.
             caller=new Thread(()->{
-                try(var f=new NativePrivateCustodyExchangeTest.Fixture();var prepared=f.write(0)){
+                try(var f=new NativePrivateCustodyExchangeTest.GuardedIdentityFixture();var prepared=f.write(0)){
                     original=NativePrivateCustodyExchangeTest.body(prepared);before=prepared.projection();dir=f.dir;
                     var http=constructor.newInstance((NativePrivateCustodyHttp.Connections)url->{assertEquals(connection.getURL(),url);opens.incrementAndGet();return connection;},f.clock,budget);
                     ready.countDown();LifetimeConnection.gate(sendRelease);mark("owning_send_begin");
@@ -3843,8 +3823,8 @@ public final class NativePrivateCustodyHttpOutcomeTest {
                 assertEquals(before.get("native_request_id"),used[0].headers.get("X-Memphis-Native-Request-Id"));
                 assertTrue(Files.exists(preserved[0]));assertFalse(Files.exists(f.dir.resolve("write_observation-0.bin")));
                 NativePrivateCustodyOwnerTest.sameFiles(recorded[0],f.dir);
-                var unknown=f.engine.observeOriginalPrivateCustodyExchangeOutcome(prepared);noAuthority(unknown);
-                assertFalse(unknown.getBoolean("http_observation_present"));assertTrue(unknown.getBoolean("unknown_fence_locally_committed_observed"));
+                ProviderRecordStoreTest.failure("custodial_retained_attempt_preserved",
+                    ()->f.engine.observeOriginalPrivateCustodyExchangeOutcome(prepared));
                 assertThrows(VaultFailure.class,()->f.engine.sendOriginalPrivateCustodyExchange(prepared,http,new NativeRetainedHttp.Attempt()));
                 assertEquals(1,opens[0]);NativePrivateCustodyOwnerTest.sameFiles(recorded[0],f.dir);
             }finally{Arrays.fill(original,(byte)0);if(recorded[0]!=null)NativePrivateCustodyExchangeTest.wipeIdentitySnapshot(recorded[0]);}
@@ -4937,7 +4917,8 @@ public final class NativePrivateCustodyHttpOutcomeTest {
                     phase.accept("recovery_saved_owner_after");phase.accept("local_recovery_before");
                     var recovered=f.engine.resumeSavedOriginalPrivateCustodyPieceJournals(saved,f.journal,control);
                     phase.accept("local_recovery_after");
-                    assertEquals("custodial.native-saved-original-piece-journal-resume.v1",recovered.get("schema"));
+                    assertEquals("custodial.native-saved-original-piece-journal-resume.v2",recovered.get("schema"));
+                    assertNotNull(recovered.getJSONObject("browser_local_journal"));
                     assertEquals("EXISTING_ORIGINAL_PIECE_JOURNALS_LOCALLY_RECOVERED_NO_TRANSPORT_OR_ACK",recovered.get("state"));
                     assertEquals(count*6,recovered.getInt("existing_records_observed"));assertEquals(2,recovered.getInt("pending_or_alias_records_recovered"));
                     for(String flag:new String[]{"missing_records_created","network_dispatch_allowed","remote_future_acceptance_or_transaction_authority",

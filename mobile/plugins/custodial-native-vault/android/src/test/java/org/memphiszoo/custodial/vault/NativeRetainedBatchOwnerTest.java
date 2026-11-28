@@ -42,6 +42,7 @@ public final class NativeRetainedBatchOwnerTest {
     }
     static final class Fixture {
         final NativeRetainedOwnerTest.Fixture old;
+        final NativeProviderPrincipal principalBeforeCapture;
         final NativeRetainedAttemptTest.Disk root=new NativeRetainedAttemptTest.Disk(),queryZeroDisk=new NativeRetainedAttemptTest.Disk();
         final NativeRetainedQueryTest.QueryCipher queryZeroCipher=new NativeRetainedQueryTest.QueryCipher();
         final DomainCipher indexCipher=new DomainCipher(AndroidRetainedBatchStore.AAD);
@@ -50,9 +51,9 @@ public final class NativeRetainedBatchOwnerTest {
         Fixture()throws Exception{
             old=new NativeRetainedOwnerTest.Fixture();
             old.workDisk.memory.remove(NativeRetainedWorkCapture.FENCE);old.workDisk.memory.put("large-original-opaque","x".repeat(15000));
-            var principal=NativeProviderPrincipal.fromNativeJournal(old.principal.readFor(old.engine.getState()));
+            principalBeforeCapture=NativeProviderPrincipal.fromNativeJournal(old.principal.readFor(old.engine.getState()));
             var context=NativeSeparationContext.fromAuthenticatedResponse(NativeSeparationContextTest.request(),NativeSeparationContextTest.response(
-                NativeSeparationContextTest.envelope(NativeSeparationContextTest.data().put("credential_id",old.engine.getState().get("active_credential_id")))),principal);
+                NativeSeparationContextTest.envelope(NativeSeparationContextTest.data().put("credential_id",old.engine.getState().get("active_credential_id")))),principalBeforeCapture);
             var raw=old.work.separationRawSnapshot();var proof=old.engine.attestNativeSeparationSnapshot(context,NativeProtectedWorkSnapshot.capture(raw),old.principal,null);
             old.work.freezeSeparationSnapshot(raw,proof);frozen=new HashMap<>(old.workDisk.durable);bind();
         }
@@ -62,9 +63,9 @@ public final class NativeRetainedBatchOwnerTest {
             old=java.util.Objects.requireNonNull(active);
             assertFalse(old.workDisk.memory.containsKey(NativeRetainedWorkCapture.FENCE));
             old.work.requireWorkAdmission();
-            var principal=NativeProviderPrincipal.fromNativeJournal(old.principal.readFor(old.engine.getState()));
+            principalBeforeCapture=NativeProviderPrincipal.fromNativeJournal(old.principal.readFor(old.engine.getState()));
             var context=NativeSeparationContext.fromAuthenticatedResponse(NativeSeparationContextTest.request(),NativeSeparationContextTest.response(
-                NativeSeparationContextTest.envelope(NativeSeparationContextTest.data().put("credential_id",old.engine.getState().get("active_credential_id")))),principal);
+                NativeSeparationContextTest.envelope(NativeSeparationContextTest.data().put("credential_id",old.engine.getState().get("active_credential_id")))),principalBeforeCapture);
             var raw=old.work.separationRawSnapshot();var proof=old.engine.attestNativeSeparationSnapshot(context,NativeProtectedWorkSnapshot.capture(raw),old.principal,null);
             old.work.freezeSeparationSnapshot(raw,proof);frozen=new HashMap<>(old.workDisk.durable);bind();
         }
@@ -76,6 +77,7 @@ public final class NativeRetainedBatchOwnerTest {
             old=java.util.Objects.requireNonNull(active);java.util.Objects.requireNonNull(actual);
             assertFalse(old.workDisk.memory.containsKey(NativeRetainedWorkCapture.FENCE));
             old.work.requireWorkAdmission();
+            principalBeforeCapture=NativeProviderPrincipal.fromNativeJournal(old.principal.readFor(old.engine.getState()));
             var raw=old.work.separationRawSnapshot();
             var proof=old.engine.attestNativeSeparationSnapshot(actual,NativeProtectedWorkSnapshot.capture(raw),old.principal,null);
             old.work.freezeSeparationSnapshot(raw,proof);frozen=new HashMap<>(old.workDisk.durable);bind();

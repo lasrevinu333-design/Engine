@@ -3,15 +3,25 @@
     {
       "path": "mobile/plugins/custodial-native-vault/android/src/main/java/org/memphiszoo/custodial/vault/NativeProviderReviewedAudioReleases.java",
       "bytes": 5430,
-      "sha256": "597a141dc32621b766f89bbbdd013629355f080c6495b7da7c3c476acdb40637"
+      "sha256": "aea9cba51c8cc3788e708bcbffaeb65d88338a5ac403f0a83d557654051eed5c"
     },
     {
       "path": "mobile/plugins/custodial-native-vault/android/src/main/java/org/memphiszoo/custodial/vault/NativeProviderReviewedReleases.java",
       "bytes": 6191,
-      "sha256": "9ed04ae591e7985dba556c5f08bd29deeec3f7570769c632a902f9314dd0685f"
+      "sha256": "226e0a1e8cdf7bebee606b5e291ec77ef440b31a8f47c9e5146d543ed743346e"
+    },
+    {
+      "path": "mobile/plugins/custodial-native-vault/android/src/main/java/org/memphiszoo/custodial/vault/VaultEngine.java",
+      "bytes": 1391881,
+      "sha256": "4ba2883cba9c1765ed0f1d8323b1bc52bcab22995d08cd46c44b78f9c83e068e"
     }
   ],
   "test_java": [
+    {
+      "path": "mobile/plugins/custodial-native-vault/android/src/test/java/org/memphiszoo/custodial/vault/NativePrivateCustodyHttpOutcomeTest.java",
+      "bytes": 464995,
+      "sha256": "f18fb4bdbe52baafc3dc4eecae534d664dbe9d0fd938d2b00e94ec8e8e8d6dce"
+    },
     {
       "path": "mobile/plugins/custodial-native-vault/android/src/test/java/org/memphiszoo/custodial/vault/NativeProviderRegistrationCoordinatorTest.java",
       "bytes": 14771,
@@ -21,6 +31,11 @@
       "path": "mobile/plugins/custodial-native-vault/android/src/test/java/org/memphiszoo/custodial/vault/NativeProviderReviewedAudioReleasesTest.java",
       "bytes": 5957,
       "sha256": "fed73cb8f820f89b152b6d4d6fe70973b9ddcbb5ed8d6f8957e12795813afc22"
+    },
+    {
+      "path": "mobile/plugins/custodial-native-vault/android/src/test/java/org/memphiszoo/custodial/vault/NativeRetainedBatchOwnerTest.java",
+      "bytes": 30179,
+      "sha256": "ba5698c08568ceccb4c9cdeaf9cc36437e46cc07f3ca6075781d22d1bc1a6347"
     }
   ],
   "auxiliary": [
@@ -32,12 +47,12 @@
     {
       "path": "mobile/plugins/custodial-native-vault/android/src/provider-reviewed-audio-releases.json",
       "bytes": 6437,
-      "sha256": "b92d6b827270403d524b185b402cb6eb9a2e8bdae9b50ab1f4c60c1944d04f5f"
+      "sha256": "a2d5ac20d8554017aca382821694a0fdd5fdc44ab85af62f3a4dc0c581cf829d"
     },
     {
       "path": "mobile/plugins/custodial-native-vault/android/src/provider-reviewed-releases.json",
       "bytes": 6881,
-      "sha256": "8b82cf6d19f0800bb5b5dcc10ee4d6fd30d195713edfe0cd624c9e4e238d800c"
+      "sha256": "a157bbbc49c46cfa7376d232adfbf47e7c308cca15959b27d3d1dc055569ed45"
     },
     {
       "path": "scripts/current-gps-source-qualification-tests.mjs",
@@ -57,12 +72,12 @@
     {
       "path": "mobile/release-evidence/provider-v89-composition.json",
       "bytes": 55115,
-      "sha256": "050f9e1d7af6a9314eec43225911a1cb715e638a65cc58bacc5637faac44f355"
+      "sha256": "278672867503a8847d3d7fb6a1fb834041fd52c06fa0a965f0fb283a03c58d01"
     },
     {
       "path": "mobile/release-evidence/provider-v89-host-tests.txt",
-      "bytes": 1364,
-      "sha256": "16f50926eb5e2ea3105d65f2cf28675e3404b438f3004060f53a652bb19697e7"
+      "bytes": 1424,
+      "sha256": "0802831afc705d00c05b3b83597c2b07effca86196e74547110f67a76b56b828"
     }
   ],
   "ownerTestV89History": [
@@ -92,7 +107,7 @@
       "kind": "changed",
       "prior_bytes": 4897,
       "prior_sha256": "6eb613fb84b29536305d8266db146ac4feabf1e28c98d761397b6197c1c1996b",
-      "current_sha256": "597a141dc32621b766f89bbbdd013629355f080c6495b7da7c3c476acdb40637",
+      "current_sha256": "aea9cba51c8cc3788e708bcbffaeb65d88338a5ac403f0a83d557654051eed5c",
       "hunks": [
         {
           "old_start": 32,
@@ -103,7 +118,7 @@
           "after": [
             "                    new NativeProviderAudioPolicy(\"com.google.android.tts\", \"en-us-x-iol-local\", 900, \"baf1e5dc9bda891e8482a8369ce339783012324e48120206801eb096e8ffef98\", \"89284af13afbbf2db7c2404d328aaf45ba8b98e093580db15f1c9fad80fa5f82\")),",
             "                new NativeProviderAudioAdmission.Entry(89L, \"1.0.0\", \"a553099d48713282b58a9bb9e07dd51f0bce32471d60de208c2c13aa1b69d785\",",
-            "                    \"54d3a2f47a70aba0cad96477704feb38b63d7794593a91ee7cd1c223fd1ba952\", \"050f9e1d7af6a9314eec43225911a1cb715e638a65cc58bacc5637faac44f355\","
+            "                    \"54d3a2f47a70aba0cad96477704feb38b63d7794593a91ee7cd1c223fd1ba952\", \"278672867503a8847d3d7fb6a1fb834041fd52c06fa0a965f0fb283a03c58d01\","
           ]
         }
       ]
@@ -113,7 +128,7 @@
       "kind": "changed",
       "prior_bytes": 5572,
       "prior_sha256": "b558af1b269a9f236bbe49fd386f83bd80715aeb80cdb5b7d8c66818bff7ed14",
-      "current_sha256": "9ed04ae591e7985dba556c5f08bd29deeec3f7570769c632a902f9314dd0685f",
+      "current_sha256": "226e0a1e8cdf7bebee606b5e291ec77ef440b31a8f47c9e5146d543ed743346e",
       "hunks": [
         {
           "old_start": 33,
@@ -127,7 +142,91 @@
             "                    \"54d3a2f47a70aba0cad96477704feb38b63d7794593a91ee7cd1c223fd1ba952\", \"7d8facfcd9230f4dd1b6f54b6e6d35c52e220e33eefe8b390bb6c7241c9e866f\"),",
             "                new NativeProviderReleaseAdmission.Release(89L, \"1.0.0\",",
             "                    NativeProviderTime.Profile.androidBestEffort(\"android-elapsed-best-effort.karen-api36.v1\", new NativeProviderTime.Platform(\"android.os.SystemClock.elapsedRealtime/API-36\", \"motorola/kansas_g_sys/kansas:16/W1VKS36H.9-12-9-8-4/f30e05-4b081e:user/release-keys\", \"motorola/moto g - 2025/kansas/mt6835\"), \"ceda8cf79449c02fe434880ac76b3e8674414e2f1306006e7ea7ec90464ff798\"),",
-            "                    \"54d3a2f47a70aba0cad96477704feb38b63d7794593a91ee7cd1c223fd1ba952\", \"050f9e1d7af6a9314eec43225911a1cb715e638a65cc58bacc5637faac44f355\")"
+            "                    \"54d3a2f47a70aba0cad96477704feb38b63d7794593a91ee7cd1c223fd1ba952\", \"278672867503a8847d3d7fb6a1fb834041fd52c06fa0a965f0fb283a03c58d01\")"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "mobile/plugins/custodial-native-vault/android/src/main/java/org/memphiszoo/custodial/vault/VaultEngine.java",
+      "kind": "changed",
+      "prior_bytes": 1391456,
+      "prior_sha256": "10de3f22b9216c62e589b82305df6b719e8f96369a9c4164f2d2788540001c87",
+      "current_sha256": "4ba2883cba9c1765ed0f1d8323b1bc52bcab22995d08cd46c44b78f9c83e068e",
+      "hunks": [
+        {
+          "old_start": 7287,
+          "old_count": 22,
+          "new_start": 7287,
+          "new_count": 9,
+          "before": [
+            "                        requireAppendOwner(plan,rootKey,dirKey,lockKey,c,held);plan.requireCurrent();if(control!=null)control.check();",
+            "                        if(!\"COMMITTED\".equals(result.phase)||!createdKey.equals(result.identity.fileKey)",
+            "                            ||!rootKey.equals(result.identity.rootKey)||!dirKey.equals(result.identity.dirKey)",
+            "                            ||!lockKey.equals(result.identity.lockKey)||exists(pending)||!document.equals(result.document)",
+            "                            ||!java.util.Arrays.equals(encoded,result.encoded))throw retainedFailure();",
+            "                        byte[] actual=new byte[encoded.length];",
+            "                        try{",
+            "                            try(var input=java.nio.channels.FileChannel.open(committed,java.nio.file.StandardOpenOption.READ,",
+            "                                java.nio.file.LinkOption.NOFOLLOW_LINKS)){",
+            "                                if(control!=null)control.check();",
+            "                                if(input.size()!=actual.length)throw retainedFailure();",
+            "                                var readback=java.nio.ByteBuffer.wrap(actual);long started=System.nanoTime();",
+            "                                while(readback.hasRemaining()){",
+            "                                    if(control!=null)control.check();",
+            "                                    if(System.nanoTime()-started>30_000_000_000L||input.read(readback)<=0)throw retainedFailure();",
+            "                                    if(control!=null)control.check();",
+            "                                }",
+            "                                if(control!=null)control.check();",
+            "                                if(input.read(java.nio.ByteBuffer.allocate(1))!=-1||!java.util.Arrays.equals(encoded,actual))throw retainedFailure();",
+            "                                if(control!=null)control.check();",
+            "                            }",
+            "                        }finally{java.util.Arrays.fill(actual,(byte)0);}"
+          ],
+          "after": [
+            "                        requireAppendOwner(plan,rootKey,dirKey,lockKey,c,held);",
+            "                        final byte[] expected = encoded;",
+            "                        verifyAppendReadback(committed,expected,control,()->{",
+            "                            plan.requireCurrent();if(control!=null)control.check();",
+            "                            if(!\"COMMITTED\".equals(result.phase)||!createdKey.equals(result.identity.fileKey)",
+            "                                ||!rootKey.equals(result.identity.rootKey)||!dirKey.equals(result.identity.dirKey)",
+            "                                ||!lockKey.equals(result.identity.lockKey)||exists(pending)||!document.equals(result.document)",
+            "                                ||!java.util.Arrays.equals(expected,result.encoded))throw retainedFailure();",
+            "                        });"
+          ]
+        },
+        {
+          "old_start": 7346,
+          "old_count": 0,
+          "new_start": 7334,
+          "new_count": 25,
+          "before": [],
+          "after": [
+            "        @FunctionalInterface",
+            "        interface AppendValidation { void check() throws Exception; }",
+            "",
+            "        // Keep validation and the durable byte comparison in one ordered operation.",
+            "        static void verifyAppendReadback(java.nio.file.Path committed, byte[] encoded,",
+            "            NativePrivateCustodyFrameReadControl control, AppendValidation validation) throws Exception {",
+            "            validation.check();",
+            "            byte[] actual=new byte[encoded.length];",
+            "            try{",
+            "                try(var input=java.nio.channels.FileChannel.open(committed,java.nio.file.StandardOpenOption.READ,",
+            "                    java.nio.file.LinkOption.NOFOLLOW_LINKS)){",
+            "                    if(control!=null)control.check();",
+            "                    if(input.size()!=actual.length)throw retainedFailure();",
+            "                    var readback=java.nio.ByteBuffer.wrap(actual);long started=System.nanoTime();",
+            "                    while(readback.hasRemaining()){",
+            "                        if(control!=null)control.check();",
+            "                        if(System.nanoTime()-started>30_000_000_000L||input.read(readback)<=0)throw retainedFailure();",
+            "                        if(control!=null)control.check();",
+            "                    }",
+            "                    if(control!=null)control.check();",
+            "                    if(input.read(java.nio.ByteBuffer.allocate(1))!=-1||!java.util.Arrays.equals(encoded,actual))throw retainedFailure();",
+            "                    if(control!=null)control.check();",
+            "                }",
+            "            }finally{java.util.Arrays.fill(actual,(byte)0);}",
+            "        }"
           ]
         }
       ]
@@ -137,7 +236,7 @@
       "kind": "changed",
       "prior_bytes": 5737,
       "prior_sha256": "3014ab8b21e3514e2a5a65193d432b93a5e60167c76a3c0b3da858eefcfbb104",
-      "current_sha256": "b92d6b827270403d524b185b402cb6eb9a2e8bdae9b50ab1f4c60c1944d04f5f",
+      "current_sha256": "a2d5ac20d8554017aca382821694a0fdd5fdc44ab85af62f3a4dc0c581cf829d",
       "hunks": [
         {
           "old_start": 115,
@@ -151,7 +250,7 @@
             "      \"version_code\": 89,",
             "      \"version_name\": \"1.0.0\",",
             "      \"backend_protocol_evidence_sha256\": \"54d3a2f47a70aba0cad96477704feb38b63d7794593a91ee7cd1c223fd1ba952\",",
-            "      \"composition_evidence_sha256\": \"050f9e1d7af6a9314eec43225911a1cb715e638a65cc58bacc5637faac44f355\",",
+            "      \"composition_evidence_sha256\": \"278672867503a8847d3d7fb6a1fb834041fd52c06fa0a965f0fb283a03c58d01\",",
             "      \"clock_fingerprint\": \"a553099d48713282b58a9bb9e07dd51f0bce32471d60de208c2c13aa1b69d785\",",
             "      \"policy\": {",
             "        \"engine\": \"com.google.android.tts\",",
@@ -169,7 +268,7 @@
       "kind": "changed",
       "prior_bytes": 6131,
       "prior_sha256": "a0572eea725f5fd94c1c83fed361e9b93db3764d7c9380266ae93ff552e1076b",
-      "current_sha256": "8b82cf6d19f0800bb5b5dcc10ee4d6fd30d195713edfe0cd624c9e4e238d800c",
+      "current_sha256": "a157bbbc49c46cfa7376d232adfbf47e7c308cca15959b27d3d1dc055569ed45",
       "hunks": [
         {
           "old_start": 115,
@@ -183,7 +282,7 @@
             "      \"version_code\": 89,",
             "      \"version_name\": \"1.0.0\",",
             "      \"backend_protocol_evidence_sha256\": \"54d3a2f47a70aba0cad96477704feb38b63d7794593a91ee7cd1c223fd1ba952\",",
-            "      \"composition_evidence_sha256\": \"050f9e1d7af6a9314eec43225911a1cb715e638a65cc58bacc5637faac44f355\",",
+            "      \"composition_evidence_sha256\": \"278672867503a8847d3d7fb6a1fb834041fd52c06fa0a965f0fb283a03c58d01\",",
             "      \"profile\": {",
             "        \"id\": \"android-elapsed-best-effort.karen-api36.v1\",",
             "        \"api\": \"android.os.SystemClock.elapsedRealtime/API-36\",",
@@ -192,6 +291,152 @@
             "        \"timing_model\": \"android-elapsed-best-effort.v1\",",
             "        \"evidence_sha256\": \"ceda8cf79449c02fe434880ac76b3e8674414e2f1306006e7ea7ec90464ff798\"",
             "      }"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "mobile/plugins/custodial-native-vault/android/src/test/java/org/memphiszoo/custodial/vault/NativePrivateCustodyHttpOutcomeTest.java",
+      "kind": "changed",
+      "prior_bytes": 467624,
+      "prior_sha256": "ba9840ce192608bfceaee4beeab16189c89e7fa7687a2b3dccaaa7bd8232a82f",
+      "current_sha256": "f18fb4bdbe52baafc3dc4eecae534d664dbe9d0fd938d2b00e94ec8e8e8d6dce",
+      "hunks": [
+        {
+          "old_start": 1139,
+          "old_count": 48,
+          "new_start": 1139,
+          "new_count": 27,
+          "before": [
+            "    /** The first authenticated readback must not publish DATA changed during",
+            "     * its terminal Source callback, even on the original inode/mtime. */",
+            "    private static void firstAppendPostSourceBytesRefuse()throws Exception {",
+            "        try(var f=new NativePrivateCustodyExchangeTest.GuardedIdentityFixture()){",
+            "            var source=f.x.f.x.f.x;var stable=new NativeRetainedNamespaceCensusTest.Stable(source);",
+            "            var originals=coldOriginals(f);var inodes=coldInodes(originals);var file=f.dir.resolve(\"write-0.bin\");",
+            "            var fired=new java.util.concurrent.atomic.AtomicBoolean();var armed=new java.util.concurrent.atomic.AtomicBoolean(true);",
+            "            var sourceLines=new java.util.HashSet<Integer>();String namespace=\"MemphisZooCustodialNativeVaultV1\";",
+            "            var originalMap=source.unknown.get(namespace);final byte[][] saved={null},changed={null};",
+            "            final java.nio.file.attribute.PosixFileAttributes[] before={null};",
+            "            source.unknown.put(namespace,new java.util.HashMap<String,Object>(originalMap){",
+            "                @Override public java.util.Set<Map.Entry<String,Object>> entrySet(){",
+            "                    if(armed.get()&&!fired.get())for(var frame:Thread.currentThread().getStackTrace())",
+            "                        if(frame.getClassName().equals(VaultEngine.class.getName()+\"$NativePrivateCustodyExchangeJournal\")",
+            "                            &&frame.getMethodName().equals(\"append\")){",
+            "                            sourceLines.add(frame.getLineNumber());",
+            "                            if(sourceLines.size()==4&&fired.compareAndSet(false,true))try{",
+            "                                assertTrue(Thread.holdsLock(f.engine));",
+            "                                before[0]=Files.readAttributes(file,java.nio.file.attribute.PosixFileAttributes.class,java.nio.file.LinkOption.NOFOLLOW_LINKS);",
+            "                                saved[0]=Files.readAllBytes(file);assertTrue(saved[0].length>=64);changed[0]=saved[0].clone();changed[0][changed[0].length/2]^=1;",
+            "                                Files.write(file,changed[0]);Files.setLastModifiedTime(file,before[0].lastModifiedTime());",
+            "                            }catch(Exception failure){throw new AssertionError(\"Post-readback Source mutation prerequisite failed\",failure);}",
+            "                            break;",
+            "                        }",
+            "                    return super.entrySet();",
+            "                }",
+            "            });",
+            "            try{",
+            "                var failure=assertThrows(\"Changed first original cannot escape as a prepared owner\",VaultFailure.class,()->{",
+            "                    try(var unexpected=f.write(0)){fail(\"Changed original append returned an owner\");}",
+            "                });armed.set(false);",
+            "                assertTrue(\"Actual terminal append Source callback must be reached\",fired.get());assertEquals(4,sourceLines.size());",
+            "                assertEquals(NativeRetainedAttempt.FAILURE,failure.code);",
+            "                boolean append=false;Throwable cause=failure;",
+            "                for(int i=0;i<16&&cause!=null;i++,cause=cause.getCause())for(var frame:cause.getStackTrace())",
+            "                    if(frame.getMethodName().equals(\"append\")&&frame.getClassName().equals(VaultEngine.class.getName()+\"$NativePrivateCustodyExchangeJournal\"))append=true;",
+            "                assertTrue(\"The actual journal publication must refuse\",append);assertArrayEquals(changed[0],Files.readAllBytes(file));",
+            "                var now=Files.readAttributes(file,java.nio.file.attribute.PosixFileAttributes.class,java.nio.file.LinkOption.NOFOLLOW_LINKS);",
+            "                assertEquals(before[0].fileKey(),now.fileKey());assertEquals(before[0].lastModifiedTime(),now.lastModifiedTime());",
+            "                assertFalse(Files.exists(f.dir.resolve(\"write_unknown-0.bin\")));coldSame(originals,inodes);stable.check();",
+            "                // Restore only negative fixture DATA; no failed handle exists",
+            "                // to revive and no second preparation/send is attempted.",
+            "                Files.write(file,saved[0]);Files.setLastModifiedTime(file,before[0].lastModifiedTime());",
+            "                coldSame(originals,inodes);stable.check();",
+            "            }finally{",
+            "                armed.set(false);source.unknown.put(namespace,originalMap);",
+            "                if(saved[0]!=null)Arrays.fill(saved[0],(byte)0);if(changed[0]!=null)Arrays.fill(changed[0],(byte)0);",
+            "                for(var bytes:originals.values())Arrays.fill(bytes,(byte)0);"
+          ],
+          "after": [
+            "    /** Compare against a synthetic mismatching expectation after validation.",
+            "     * The first append uses the actual journal. The stored ciphertext stays intact. */",
+            "    private static void firstAppendPostSourceBytesRefuse() throws Exception {",
+            "        try (var f = new NativePrivateCustodyExchangeTest.GuardedIdentityFixture();",
+            "             var prepared = f.write(0)) {",
+            "            var record = f.dir.resolve(\"write-0.bin\");",
+            "            var originals = coldOriginals(f);",
+            "            var inodes = coldInodes(originals);",
+            "            var expected = Files.readAllBytes(record);",
+            "            var checked = new java.util.concurrent.atomic.AtomicBoolean();",
+            "            try {",
+            "                assertTrue(expected.length > 0);",
+            "                VaultEngine.NativePrivateCustodyExchangeJournal.verifyAppendReadback(",
+            "                    record, expected, null, () -> {});",
+            "                var refusal = assertThrows(VaultFailure.class, () ->",
+            "                    VaultEngine.NativePrivateCustodyExchangeJournal.verifyAppendReadback(",
+            "                        record, expected, null, () -> {",
+            "                            assertTrue(checked.compareAndSet(false, true));",
+            "                            expected[0] ^= 1;",
+            "                        }));",
+            "                assertTrue(checked.get());",
+            "                assertEquals(NativeRetainedAttempt.FAILURE, refusal.code);",
+            "                assertFalse(Files.exists(f.dir.resolve(\"write_unknown-0.bin\")));",
+            "                coldSame(originals, inodes);",
+            "            } finally {",
+            "                Arrays.fill(expected, (byte) 0);",
+            "                for (var bytes : originals.values()) Arrays.fill(bytes, (byte) 0);"
+          ]
+        },
+        {
+          "old_start": 2299,
+          "old_count": 1,
+          "new_start": 2278,
+          "new_count": 2,
+          "before": [
+            "            var principal=owner.principal.readFor(f.engine.getState());String credentialId=principal.getString(\"credential_id\");"
+          ],
+          "after": [
+            "            // The synthetic server retains the same principal observed before work was frozen.",
+            "            var principal=source.f.batch.principalBeforeCapture.json();String credentialId=principal.getString(\"credential_id\");"
+          ]
+        },
+        {
+          "old_start": 3626,
+          "old_count": 1,
+          "new_start": 3606,
+          "new_count": 1,
+          "before": [
+            "                try(var f=new NativePrivateCustodyExchangeTest.Fixture();var prepared=f.write(0)){"
+          ],
+          "after": [
+            "                try(var f=new NativePrivateCustodyExchangeTest.GuardedIdentityFixture();var prepared=f.write(0)){"
+          ]
+        },
+        {
+          "old_start": 3846,
+          "old_count": 2,
+          "new_start": 3826,
+          "new_count": 2,
+          "before": [
+            "                var unknown=f.engine.observeOriginalPrivateCustodyExchangeOutcome(prepared);noAuthority(unknown);",
+            "                assertFalse(unknown.getBoolean(\"http_observation_present\"));assertTrue(unknown.getBoolean(\"unknown_fence_locally_committed_observed\"));"
+          ],
+          "after": [
+            "                ProviderRecordStoreTest.failure(\"custodial_retained_attempt_preserved\",",
+            "                    ()->f.engine.observeOriginalPrivateCustodyExchangeOutcome(prepared));"
+          ]
+        },
+        {
+          "old_start": 4940,
+          "old_count": 1,
+          "new_start": 4920,
+          "new_count": 2,
+          "before": [
+            "                    assertEquals(\"custodial.native-saved-original-piece-journal-resume.v1\",recovered.get(\"schema\"));"
+          ],
+          "after": [
+            "                    assertEquals(\"custodial.native-saved-original-piece-journal-resume.v2\",recovered.get(\"schema\"));",
+            "                    assertNotNull(recovered.getJSONObject(\"browser_local_journal\"));"
           ]
         }
       ]
@@ -283,14 +528,91 @@
       ]
     },
     {
+      "path": "mobile/plugins/custodial-native-vault/android/src/test/java/org/memphiszoo/custodial/vault/NativeRetainedBatchOwnerTest.java",
+      "kind": "changed",
+      "prior_bytes": 29949,
+      "prior_sha256": "c02ccd40c20df70ca94d5713128648181e1991bc137c2df74b6c5db1403146f7",
+      "current_sha256": "ba5698c08568ceccb4c9cdeaf9cc36437e46cc07f3ca6075781d22d1bc1a6347",
+      "hunks": [
+        {
+          "old_start": 44,
+          "old_count": 0,
+          "new_start": 45,
+          "new_count": 1,
+          "before": [],
+          "after": [
+            "        final NativeProviderPrincipal principalBeforeCapture;"
+          ]
+        },
+        {
+          "old_start": 53,
+          "old_count": 1,
+          "new_start": 54,
+          "new_count": 1,
+          "before": [
+            "            var principal=NativeProviderPrincipal.fromNativeJournal(old.principal.readFor(old.engine.getState()));"
+          ],
+          "after": [
+            "            principalBeforeCapture=NativeProviderPrincipal.fromNativeJournal(old.principal.readFor(old.engine.getState()));"
+          ]
+        },
+        {
+          "old_start": 55,
+          "old_count": 1,
+          "new_start": 56,
+          "new_count": 1,
+          "before": [
+            "                NativeSeparationContextTest.envelope(NativeSeparationContextTest.data().put(\"credential_id\",old.engine.getState().get(\"active_credential_id\")))),principal);"
+          ],
+          "after": [
+            "                NativeSeparationContextTest.envelope(NativeSeparationContextTest.data().put(\"credential_id\",old.engine.getState().get(\"active_credential_id\")))),principalBeforeCapture);"
+          ]
+        },
+        {
+          "old_start": 65,
+          "old_count": 1,
+          "new_start": 66,
+          "new_count": 1,
+          "before": [
+            "            var principal=NativeProviderPrincipal.fromNativeJournal(old.principal.readFor(old.engine.getState()));"
+          ],
+          "after": [
+            "            principalBeforeCapture=NativeProviderPrincipal.fromNativeJournal(old.principal.readFor(old.engine.getState()));"
+          ]
+        },
+        {
+          "old_start": 67,
+          "old_count": 1,
+          "new_start": 68,
+          "new_count": 1,
+          "before": [
+            "                NativeSeparationContextTest.envelope(NativeSeparationContextTest.data().put(\"credential_id\",old.engine.getState().get(\"active_credential_id\")))),principal);"
+          ],
+          "after": [
+            "                NativeSeparationContextTest.envelope(NativeSeparationContextTest.data().put(\"credential_id\",old.engine.getState().get(\"active_credential_id\")))),principalBeforeCapture);"
+          ]
+        },
+        {
+          "old_start": 78,
+          "old_count": 0,
+          "new_start": 80,
+          "new_count": 1,
+          "before": [],
+          "after": [
+            "            principalBeforeCapture=NativeProviderPrincipal.fromNativeJournal(old.principal.readFor(old.engine.getState()));"
+          ]
+        }
+      ]
+    },
+    {
       "path": "mobile/release-evidence/provider-v89-composition.json",
       "kind": "added",
-      "current_sha256": "050f9e1d7af6a9314eec43225911a1cb715e638a65cc58bacc5637faac44f355"
+      "current_sha256": "278672867503a8847d3d7fb6a1fb834041fd52c06fa0a965f0fb283a03c58d01"
     },
     {
       "path": "mobile/release-evidence/provider-v89-host-tests.txt",
       "kind": "added",
-      "current_sha256": "16f50926eb5e2ea3105d65f2cf28675e3404b438f3004060f53a652bb19697e7"
+      "current_sha256": "0802831afc705d00c05b3b83597c2b07effca86196e74547110f67a76b56b828"
     },
     {
       "path": "scripts/current-gps-source-qualification-tests.mjs",
