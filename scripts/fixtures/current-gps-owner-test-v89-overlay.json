@@ -1,0 +1,479 @@
+{
+  "main_java": [
+    {
+      "path": "mobile/plugins/custodial-native-vault/android/src/main/java/org/memphiszoo/custodial/vault/NativeProviderReviewedAudioReleases.java",
+      "bytes": 5430,
+      "sha256": "597a141dc32621b766f89bbbdd013629355f080c6495b7da7c3c476acdb40637"
+    },
+    {
+      "path": "mobile/plugins/custodial-native-vault/android/src/main/java/org/memphiszoo/custodial/vault/NativeProviderReviewedReleases.java",
+      "bytes": 6191,
+      "sha256": "9ed04ae591e7985dba556c5f08bd29deeec3f7570769c632a902f9314dd0685f"
+    }
+  ],
+  "test_java": [
+    {
+      "path": "mobile/plugins/custodial-native-vault/android/src/test/java/org/memphiszoo/custodial/vault/NativeProviderRegistrationCoordinatorTest.java",
+      "bytes": 14771,
+      "sha256": "374536c55aaab95ce65fb03298d91215d347953af89c823eba8ea44336f0d7d1"
+    },
+    {
+      "path": "mobile/plugins/custodial-native-vault/android/src/test/java/org/memphiszoo/custodial/vault/NativeProviderReviewedAudioReleasesTest.java",
+      "bytes": 5957,
+      "sha256": "fed73cb8f820f89b152b6d4d6fe70973b9ddcbb5ed8d6f8957e12795813afc22"
+    }
+  ],
+  "auxiliary": [
+    {
+      "path": "codemagic.yaml",
+      "bytes": 49285,
+      "sha256": "fa2d26eca2c357faec7625972e60cc0db1d4916de9435e404407c4395eb7213b"
+    },
+    {
+      "path": "mobile/plugins/custodial-native-vault/android/src/provider-reviewed-audio-releases.json",
+      "bytes": 6437,
+      "sha256": "b92d6b827270403d524b185b402cb6eb9a2e8bdae9b50ab1f4c60c1944d04f5f"
+    },
+    {
+      "path": "mobile/plugins/custodial-native-vault/android/src/provider-reviewed-releases.json",
+      "bytes": 6881,
+      "sha256": "8b82cf6d19f0800bb5b5dcc10ee4d6fd30d195713edfe0cd624c9e4e238d800c"
+    },
+    {
+      "path": "scripts/current-gps-source-qualification-tests.mjs",
+      "bytes": 8500,
+      "sha256": "9e7ba8e1b54edd788a30e9a9698c2c06aefb801ebbd4a2eea333bf31ddb297e2"
+    },
+    {
+      "path": "scripts/provider-audio-release-policy-tests.mjs",
+      "bytes": 9757,
+      "sha256": "98b4fabea566f60eed870a4dd3dd6405eaae034b6151455799a553f2a84a805a"
+    },
+    {
+      "path": "scripts/provider-best-effort-release-tests.mjs",
+      "bytes": 7444,
+      "sha256": "2a2c4b50f58949d426cf54dcfefc6f296bba5a94e20fd2ff27da98341a89665c"
+    },
+    {
+      "path": "mobile/release-evidence/provider-v89-composition.json",
+      "bytes": 55115,
+      "sha256": "050f9e1d7af6a9314eec43225911a1cb715e638a65cc58bacc5637faac44f355"
+    },
+    {
+      "path": "mobile/release-evidence/provider-v89-host-tests.txt",
+      "bytes": 1364,
+      "sha256": "16f50926eb5e2ea3105d65f2cf28675e3404b438f3004060f53a652bb19697e7"
+    }
+  ],
+  "ownerTestV89History": [
+    {
+      "path": "codemagic.yaml",
+      "kind": "changed",
+      "prior_bytes": 49285,
+      "prior_sha256": "d19dd51a8628b5c9d9277e4286c1ad6a8262edc909539f2aaeebb0b5aebdc9c9",
+      "current_sha256": "fa2d26eca2c357faec7625972e60cc0db1d4916de9435e404407c4395eb7213b",
+      "hunks": [
+        {
+          "old_start": 977,
+          "old_count": 1,
+          "new_start": 977,
+          "new_count": 1,
+          "before": [
+            "        MZ_BUILD_NUMBER: '88'"
+          ],
+          "after": [
+            "        MZ_BUILD_NUMBER: '89'"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "mobile/plugins/custodial-native-vault/android/src/main/java/org/memphiszoo/custodial/vault/NativeProviderReviewedAudioReleases.java",
+      "kind": "changed",
+      "prior_bytes": 4897,
+      "prior_sha256": "6eb613fb84b29536305d8266db146ac4feabf1e28c98d761397b6197c1c1996b",
+      "current_sha256": "597a141dc32621b766f89bbbdd013629355f080c6495b7da7c3c476acdb40637",
+      "hunks": [
+        {
+          "old_start": 32,
+          "old_count": 0,
+          "new_start": 33,
+          "new_count": 3,
+          "before": [],
+          "after": [
+            "                    new NativeProviderAudioPolicy(\"com.google.android.tts\", \"en-us-x-iol-local\", 900, \"baf1e5dc9bda891e8482a8369ce339783012324e48120206801eb096e8ffef98\", \"89284af13afbbf2db7c2404d328aaf45ba8b98e093580db15f1c9fad80fa5f82\")),",
+            "                new NativeProviderAudioAdmission.Entry(89L, \"1.0.0\", \"a553099d48713282b58a9bb9e07dd51f0bce32471d60de208c2c13aa1b69d785\",",
+            "                    \"54d3a2f47a70aba0cad96477704feb38b63d7794593a91ee7cd1c223fd1ba952\", \"050f9e1d7af6a9314eec43225911a1cb715e638a65cc58bacc5637faac44f355\","
+          ]
+        }
+      ]
+    },
+    {
+      "path": "mobile/plugins/custodial-native-vault/android/src/main/java/org/memphiszoo/custodial/vault/NativeProviderReviewedReleases.java",
+      "kind": "changed",
+      "prior_bytes": 5572,
+      "prior_sha256": "b558af1b269a9f236bbe49fd386f83bd80715aeb80cdb5b7d8c66818bff7ed14",
+      "current_sha256": "9ed04ae591e7985dba556c5f08bd29deeec3f7570769c632a902f9314dd0685f",
+      "hunks": [
+        {
+          "old_start": 33,
+          "old_count": 1,
+          "new_start": 33,
+          "new_count": 4,
+          "before": [
+            "                    \"54d3a2f47a70aba0cad96477704feb38b63d7794593a91ee7cd1c223fd1ba952\", \"7d8facfcd9230f4dd1b6f54b6e6d35c52e220e33eefe8b390bb6c7241c9e866f\")"
+          ],
+          "after": [
+            "                    \"54d3a2f47a70aba0cad96477704feb38b63d7794593a91ee7cd1c223fd1ba952\", \"7d8facfcd9230f4dd1b6f54b6e6d35c52e220e33eefe8b390bb6c7241c9e866f\"),",
+            "                new NativeProviderReleaseAdmission.Release(89L, \"1.0.0\",",
+            "                    NativeProviderTime.Profile.androidBestEffort(\"android-elapsed-best-effort.karen-api36.v1\", new NativeProviderTime.Platform(\"android.os.SystemClock.elapsedRealtime/API-36\", \"motorola/kansas_g_sys/kansas:16/W1VKS36H.9-12-9-8-4/f30e05-4b081e:user/release-keys\", \"motorola/moto g - 2025/kansas/mt6835\"), \"ceda8cf79449c02fe434880ac76b3e8674414e2f1306006e7ea7ec90464ff798\"),",
+            "                    \"54d3a2f47a70aba0cad96477704feb38b63d7794593a91ee7cd1c223fd1ba952\", \"050f9e1d7af6a9314eec43225911a1cb715e638a65cc58bacc5637faac44f355\")"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "mobile/plugins/custodial-native-vault/android/src/provider-reviewed-audio-releases.json",
+      "kind": "changed",
+      "prior_bytes": 5737,
+      "prior_sha256": "3014ab8b21e3514e2a5a65193d432b93a5e60167c76a3c0b3da858eefcfbb104",
+      "current_sha256": "b92d6b827270403d524b185b402cb6eb9a2e8bdae9b50ab1f4c60c1944d04f5f",
+      "hunks": [
+        {
+          "old_start": 115,
+          "old_count": 0,
+          "new_start": 116,
+          "new_count": 14,
+          "before": [],
+          "after": [
+            "    },",
+            "    {",
+            "      \"version_code\": 89,",
+            "      \"version_name\": \"1.0.0\",",
+            "      \"backend_protocol_evidence_sha256\": \"54d3a2f47a70aba0cad96477704feb38b63d7794593a91ee7cd1c223fd1ba952\",",
+            "      \"composition_evidence_sha256\": \"050f9e1d7af6a9314eec43225911a1cb715e638a65cc58bacc5637faac44f355\",",
+            "      \"clock_fingerprint\": \"a553099d48713282b58a9bb9e07dd51f0bce32471d60de208c2c13aa1b69d785\",",
+            "      \"policy\": {",
+            "        \"engine\": \"com.google.android.tts\",",
+            "        \"voice\": \"en-us-x-iol-local\",",
+            "        \"rate_milli\": 900,",
+            "        \"tone_sha256\": \"baf1e5dc9bda891e8482a8369ce339783012324e48120206801eb096e8ffef98\",",
+            "        \"evidence_sha256\": \"89284af13afbbf2db7c2404d328aaf45ba8b98e093580db15f1c9fad80fa5f82\"",
+            "      }"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "mobile/plugins/custodial-native-vault/android/src/provider-reviewed-releases.json",
+      "kind": "changed",
+      "prior_bytes": 6131,
+      "prior_sha256": "a0572eea725f5fd94c1c83fed361e9b93db3764d7c9380266ae93ff552e1076b",
+      "current_sha256": "8b82cf6d19f0800bb5b5dcc10ee4d6fd30d195713edfe0cd624c9e4e238d800c",
+      "hunks": [
+        {
+          "old_start": 115,
+          "old_count": 0,
+          "new_start": 116,
+          "new_count": 14,
+          "before": [],
+          "after": [
+            "    },",
+            "    {",
+            "      \"version_code\": 89,",
+            "      \"version_name\": \"1.0.0\",",
+            "      \"backend_protocol_evidence_sha256\": \"54d3a2f47a70aba0cad96477704feb38b63d7794593a91ee7cd1c223fd1ba952\",",
+            "      \"composition_evidence_sha256\": \"050f9e1d7af6a9314eec43225911a1cb715e638a65cc58bacc5637faac44f355\",",
+            "      \"profile\": {",
+            "        \"id\": \"android-elapsed-best-effort.karen-api36.v1\",",
+            "        \"api\": \"android.os.SystemClock.elapsedRealtime/API-36\",",
+            "        \"build\": \"motorola/kansas_g_sys/kansas:16/W1VKS36H.9-12-9-8-4/f30e05-4b081e:user/release-keys\",",
+            "        \"device\": \"motorola/moto g - 2025/kansas/mt6835\",",
+            "        \"timing_model\": \"android-elapsed-best-effort.v1\",",
+            "        \"evidence_sha256\": \"ceda8cf79449c02fe434880ac76b3e8674414e2f1306006e7ea7ec90464ff798\"",
+            "      }"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "mobile/plugins/custodial-native-vault/android/src/test/java/org/memphiszoo/custodial/vault/NativeProviderRegistrationCoordinatorTest.java",
+      "kind": "changed",
+      "prior_bytes": 14090,
+      "prior_sha256": "7ab38eefa4dadbca7b562e5fec4e849b87701ed56a6e79906e83cf9cad47edb0",
+      "current_sha256": "374536c55aaab95ce65fb03298d91215d347953af89c823eba8ea44336f0d7d1",
+      "hunks": [
+        {
+          "old_start": 107,
+          "old_count": 1,
+          "new_start": 107,
+          "new_count": 1,
+          "before": [
+            "    @Test public void ambiguousEncryptedTokenCommitNeverForwardsUntilExactRetryReadback() throws Exception {"
+          ],
+          "after": [
+            "    @Test public void ambiguousEncryptedTokenCommitRefusesDuplicateUntilDurableSuccessor() throws Exception {"
+          ]
+        },
+        {
+          "old_start": 115,
+          "old_count": 2,
+          "new_start": 115,
+          "new_count": 10,
+          "before": [
+            "        NativeProviderFirebaseDispatch.token(x.owner, \"actual-native-callback\", () -> forwarded[0]++);",
+            "        assertEquals(sequence, x.meta().getLong(\"capture_sequence\")); assertEquals(1, forwarded[0]);"
+          ],
+          "after": [
+            "        ProviderRecordStoreTest.failure(\"custodial_provider_retained_commit_unconfirmed\", () -> NativeProviderFirebaseDispatch.token(",
+            "            x.owner, \"actual-native-callback\", () -> forwarded[0]++));",
+            "        assertEquals(sequence, x.meta().getLong(\"capture_sequence\"));",
+            "        assertEquals(0, forwarded[0]); assertEquals(0, x.jobs.scheduled);",
+            "",
+            "        NativeProviderFirebaseDispatch.token(x.owner, \"durable-successor\", () -> forwarded[0]++);",
+            "        long confirmed = x.meta().getLong(\"capture_sequence\");",
+            "        assertEquals(sequence + 1, confirmed); assertEquals(1, forwarded[0]);",
+            "        NativeProviderFirebaseDispatch.token(x.owner, \"durable-successor\", () -> forwarded[0]++);",
+            "        assertEquals(confirmed, x.meta().getLong(\"capture_sequence\")); assertEquals(2, forwarded[0]);"
+          ]
+        },
+        {
+          "old_start": 117,
+          "old_count": 0,
+          "new_start": 126,
+          "new_count": 1,
+          "before": [],
+          "after": [
+            "        assertFalse(x.f.provider.storage.memory.raw.toString().contains(\"durable-successor\"));"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "mobile/plugins/custodial-native-vault/android/src/test/java/org/memphiszoo/custodial/vault/NativeProviderReviewedAudioReleasesTest.java",
+      "kind": "changed",
+      "prior_bytes": 5957,
+      "prior_sha256": "13820090644ca12ec9f20758ad27d3e67f46f00e40ae8d67bfccada9f94f0315",
+      "current_sha256": "fed73cb8f820f89b152b6d4d6fe70973b9ddcbb5ed8d6f8957e12795813afc22",
+      "hunks": [
+        {
+          "old_start": 33,
+          "old_count": 1,
+          "new_start": 33,
+          "new_count": 1,
+          "before": [
+            "        assertEquals(8, releases.length);"
+          ],
+          "after": [
+            "        assertEquals(9, releases.length);"
+          ]
+        },
+        {
+          "old_start": 52,
+          "old_count": 1,
+          "new_start": 52,
+          "new_count": 1,
+          "before": [
+            "        for (long unknown : new long[]{80L, 89L}) {"
+          ],
+          "after": [
+            "        for (long unknown : new long[]{80L, 90L}) {"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "mobile/release-evidence/provider-v89-composition.json",
+      "kind": "added",
+      "current_sha256": "050f9e1d7af6a9314eec43225911a1cb715e638a65cc58bacc5637faac44f355"
+    },
+    {
+      "path": "mobile/release-evidence/provider-v89-host-tests.txt",
+      "kind": "added",
+      "current_sha256": "16f50926eb5e2ea3105d65f2cf28675e3404b438f3004060f53a652bb19697e7"
+    },
+    {
+      "path": "scripts/current-gps-source-qualification-tests.mjs",
+      "kind": "changed",
+      "prior_bytes": 8469,
+      "prior_sha256": "46670941a52005ec80183c182f4001a163f105d7fcfec716df5351197da673ae",
+      "current_sha256": "9e7ba8e1b54edd788a30e9a9698c2c06aefb801ebbd4a2eea333bf31ddb297e2",
+      "hunks": [
+        {
+          "old_start": 54,
+          "old_count": 1,
+          "new_start": 54,
+          "new_count": 1,
+          "before": [
+            " const changeRows=[...profile.deltas,...profile.auditRepairHistory,...profile.releaseRepairHistory,profile.main_java.find(x=>!profile.deltas.some(d=>d.path===x.path)),profile.test_java.find(x=>!profile.deltas.some(d=>d.path===x.path)),profile.auxiliary.find(x=>!profile.deltas.some(d=>d.path===x.path)),profile.legacy_proofs[0],profile.core_sources[0],profile.presentation_sources[0]];"
+          ],
+          "after": [
+            " const changeRows=[...profile.deltas,...profile.auditRepairHistory,...profile.releaseRepairHistory,...profile.ownerTestV89History,profile.main_java.find(x=>!profile.deltas.some(d=>d.path===x.path)),profile.test_java.find(x=>!profile.deltas.some(d=>d.path===x.path)),profile.auxiliary.find(x=>!profile.deltas.some(d=>d.path===x.path)),profile.legacy_proofs[0],profile.core_sources[0],profile.presentation_sources[0]];"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "scripts/provider-audio-release-policy-tests.mjs",
+      "kind": "changed",
+      "prior_bytes": 9690,
+      "prior_sha256": "efbe6aed67d2d628118f0c5c51b4e3ee7923c1b29ab9ef95681aa4eb0ef10372",
+      "current_sha256": "98b4fabea566f60eed870a4dd3dd6405eaae034b6151455799a553f2a84a805a",
+      "hunks": [
+        {
+          "old_start": 37,
+          "old_count": 1,
+          "new_start": 37,
+          "new_count": 1,
+          "before": [
+            "equal(releaseAudio.map(r=>[r.version_code,r.version_name]),[[81,'1.0.0'],[82,'1.0.0'],[83,'1.0.0'],[84,'1.0.0'],[85,'1.0.0'],[86,'1.0.0'],[87,'1.0.0'],[88,'1.0.0']]);"
+          ],
+          "after": [
+            "equal(releaseAudio.map(r=>[r.version_code,r.version_name]),[[81,'1.0.0'],[82,'1.0.0'],[83,'1.0.0'],[84,'1.0.0'],[85,'1.0.0'],[86,'1.0.0'],[87,'1.0.0'],[88,'1.0.0'],[89,'1.0.0']]);"
+          ]
+        },
+        {
+          "old_start": 45,
+          "old_count": 0,
+          "new_start": 46,
+          "new_count": 1,
+          "before": [],
+          "after": [
+            "equal(releaseAudio[8].policy,releaseAudio[7].policy);"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "scripts/provider-best-effort-release-tests.mjs",
+      "kind": "changed",
+      "prior_bytes": 6955,
+      "prior_sha256": "60aee73620b99ddcf40de182a4b628f88dd9b27c05f548fe8668a7f267ca5649",
+      "current_sha256": "2a2c4b50f58949d426cf54dcfefc6f296bba5a94e20fd2ff27da98341a89665c",
+      "hunks": [
+        {
+          "old_start": 11,
+          "old_count": 1,
+          "new_start": 11,
+          "new_count": 1,
+          "before": [
+            "assert.deepEqual(policy.releases.map(({version_code,version_name})=>[version_code,version_name]),[[81,'1.0.0'],[82,'1.0.0'],[83,'1.0.0'],[84,'1.0.0'],[85,'1.0.0'],[86,'1.0.0'],[87,'1.0.0'],[88,'1.0.0']]);"
+          ],
+          "after": [
+            "assert.deepEqual(policy.releases.map(({version_code,version_name})=>[version_code,version_name]),[[81,'1.0.0'],[82,'1.0.0'],[83,'1.0.0'],[84,'1.0.0'],[85,'1.0.0'],[86,'1.0.0'],[87,'1.0.0'],[88,'1.0.0'],[89,'1.0.0']]);"
+          ]
+        },
+        {
+          "old_start": 22,
+          "old_count": 3,
+          "new_start": 22,
+          "new_count": 3,
+          "before": [
+            "const installedComposition=JSON.parse(readFileSync(new URL('../mobile/release-evidence/provider-v87-composition.json',import.meta.url)));",
+            "const composition=JSON.parse(readFileSync(new URL('../mobile/release-evidence/provider-v88-composition.json',import.meta.url)));",
+            "assert.equal(latest,88);"
+          ],
+          "after": [
+            "const previousComposition=JSON.parse(readFileSync(new URL('../mobile/release-evidence/provider-v88-composition.json',import.meta.url)));",
+            "const composition=JSON.parse(readFileSync(new URL('../mobile/release-evidence/provider-v89-composition.json',import.meta.url)));",
+            "assert.equal(latest,89);"
+          ]
+        },
+        {
+          "old_start": 27,
+          "old_count": 0,
+          "new_start": 28,
+          "new_count": 1,
+          "before": [],
+          "after": [
+            "assert.equal(composition.version_allocation_scope,'local_owner_test_source');"
+          ]
+        },
+        {
+          "old_start": 38,
+          "old_count": 1,
+          "new_start": 39,
+          "new_count": 1,
+          "before": [
+            "const old=new Map(installedComposition.release_independent_sources.map(row=>[row.path,row.sha256]));"
+          ],
+          "after": [
+            "const old=new Map(previousComposition.release_independent_sources.map(row=>[row.path,row.sha256]));"
+          ]
+        },
+        {
+          "old_start": 45,
+          "old_count": 1,
+          "new_start": 46,
+          "new_count": 23,
+          "before": [
+            "assert.deepEqual(changed.map(row=>row.path.split('/').at(-1)),['CustodialEnrollmentApplication.java','CustodialNativeVaultPlugin.java','CustodialProviderSyncJobService.java','NativeProviderComponentRuntime.java','NativeProviderFailureDisposition.java','NativeProviderFirebaseDispatch.java','NativeProviderRegistrationCoordinator.java','NativeProviderRuntimeOwner.java','NativeRetainedEnrollmentRealmStore.java','PhonePresentation.java','ProviderRecordStore.java','VaultEngine.java']);"
+          ],
+          "after": [
+            "assert.deepEqual(changed.map(row=>row.path.split('/').at(-1)),[",
+            " 'AndroidCancellationAuthorizationGate.java',",
+            " 'AndroidLegacyVaultSource.java',",
+            " 'AndroidOfflineAuthorityTimeStore.java',",
+            " 'AndroidPrivateCustodyOwnerRecovery.java',",
+            " 'AndroidProviderJobs.java',",
+            " 'AndroidRemovalAuthorizationGate.java',",
+            " 'AndroidRetainedEnrollmentEffects.java',",
+            " 'CustodialNativeRuntime.java',",
+            " 'CustodialNativeVaultPlugin.java',",
+            " 'HttpsEnrollmentTransport.java',",
+            " 'NativePrivateCustodyHttp.java',",
+            " 'NativeProviderClockOwner.java',",
+            " 'NativeProviderDeliveryCensus.java',",
+            " 'NativeProviderJournal.java',",
+            " 'NativeProviderPayload.java',",
+            " 'NativeProviderRuntimeOwner.java',",
+            " 'OfflineAuthorityTime.java',",
+            " 'RetainedEnrollmentMaintenanceReceiver.java',",
+            " 'VaultEngine.java',",
+            " 'VaultModels.java',",
+            " 'VaultSnapshotCodec.java',",
+            "]);"
+          ]
+        },
+        {
+          "old_start": 50,
+          "old_count": 2,
+          "new_start": 73,
+          "new_count": 2,
+          "before": [
+            "assert.equal(composition.retained_composition_sha256,sha(readFileSync(new URL('../mobile/release-evidence/provider-v87-composition.json',import.meta.url))));",
+            "assert.deepEqual([composition.repair.message_wire_changed,composition.repair.qualified_clock_profile_changed,composition.repair.sdk_effect_currentness_changed],[false,false,false]);"
+          ],
+          "after": [
+            "assert.equal(composition.retained_composition_sha256,sha(readFileSync(new URL('../mobile/release-evidence/provider-v88-composition.json',import.meta.url))));",
+            "assert.deepEqual([composition.repair.backend_message_event_protocol_changed,composition.repair.qualified_clock_profile_changed,composition.repair.native_payload_validation_changed,composition.repair.original_job_clock_observation_changed],[false,false,true,true]);"
+          ]
+        },
+        {
+          "old_start": 56,
+          "old_count": 1,
+          "new_start": 79,
+          "new_count": 1,
+          "before": [
+            "for(const [code,name]of[[80,'1.0.0'],[89,'1.0.0'],[88,'wrong']])assert.throws(()=>readReviewedProviderRelease(root.pathname,{versionCode:code,versionName:name,required:true}),/qualified provider release inputs absent/);"
+          ],
+          "after": [
+            "for(const [code,name]of[[80,'1.0.0'],[90,'1.0.0'],[89,'wrong']])assert.throws(()=>readReviewedProviderRelease(root.pathname,{versionCode:code,versionName:name,required:true}),/qualified provider release inputs absent/);"
+          ]
+        },
+        {
+          "old_start": 66,
+          "old_count": 1,
+          "new_start": 89,
+          "new_count": 1,
+          "before": [
+            "console.log(JSON.stringify({status:'PASS_BEST_EFFORT_RELEASE_INPUTS',negative_controls:negatives,version_code:latest,retained_versions:[81,82,83,84,85,86,87],profile_count:1,build:false,installed:false,physical_audio:false}));"
+          ],
+          "after": [
+            "console.log(JSON.stringify({status:'PASS_BEST_EFFORT_RELEASE_INPUTS',negative_controls:negatives,version_code:latest,retained_versions:[81,82,83,84,85,86,87,88],profile_count:1,build:false,installed:false,physical_audio:false}));"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -30,7 +30,7 @@ public class NativeProviderReviewedAudioReleasesTest {
     }
     @Test public void actualReviewedRegistriesSelectTheirExactPairedInputs() throws Exception {
         NativeProviderReleaseAdmission.Release[] releases = NativeProviderReviewedReleases.entries();
-        assertEquals(8, releases.length);
+        assertEquals(9, releases.length);
         assertEquals(releases.length, NativeProviderReviewedAudioReleases.entries().length);
         assertNull(NativeProviderAudioAdmission.compiled(app(), clock()));
         for (int index = 0; index < releases.length; index++) {
@@ -49,7 +49,7 @@ public class NativeProviderReviewedAudioReleasesTest {
             assertEquals("en-us-x-iol-local", actual.voice);
             assertEquals(900, actual.rateMilli);
         }
-        for (long unknown : new long[]{80L, 89L}) {
+        for (long unknown : new long[]{80L, 90L}) {
             NativeProviderAppIdentity candidate = NativeProviderAppIdentity.fromPackaged(
                 NativeProviderAppIdentity.PACKAGE, "1.0.0", unknown, NativeProviderAppIdentityTest.packaged(unknown));
             assertNull(NativeProviderReleaseAdmission.compiled(releases[0].profile.platform, candidate));

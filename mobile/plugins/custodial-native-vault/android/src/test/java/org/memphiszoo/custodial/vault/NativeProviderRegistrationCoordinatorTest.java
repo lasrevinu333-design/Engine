@@ -104,7 +104,7 @@ public final class NativeProviderRegistrationCoordinatorTest {
         assertEquals(current + 1, x.owner.completeTokenRead(fresh, "current-read"));
         ProviderRecordStoreTest.failure("custodial_provider_token_read_stale", () -> x.owner.completeTokenRead(fresh, "again"));
     }
-    @Test public void ambiguousEncryptedTokenCommitNeverForwardsUntilExactRetryReadback() throws Exception {
+    @Test public void ambiguousEncryptedTokenCommitRefusesDuplicateUntilDurableSuccessor() throws Exception {
         Fixture x = new Fixture(false); final int[] forwarded = {0};
         x.f.provider.storage.memory.persistThenReject = true;
         ProviderRecordStoreTest.failure("custodial_provider_commit_failed_preserved", () -> NativeProviderFirebaseDispatch.token(
@@ -112,9 +112,18 @@ public final class NativeProviderRegistrationCoordinatorTest {
         assertEquals(0, forwarded[0]); assertEquals(0, x.jobs.scheduled);
         x.f.provider.storage.memory.persistThenReject = false;
         long sequence = x.meta().getLong("capture_sequence");
-        NativeProviderFirebaseDispatch.token(x.owner, "actual-native-callback", () -> forwarded[0]++);
-        assertEquals(sequence, x.meta().getLong("capture_sequence")); assertEquals(1, forwarded[0]);
+        ProviderRecordStoreTest.failure("custodial_provider_retained_commit_unconfirmed", () -> NativeProviderFirebaseDispatch.token(
+            x.owner, "actual-native-callback", () -> forwarded[0]++));
+        assertEquals(sequence, x.meta().getLong("capture_sequence"));
+        assertEquals(0, forwarded[0]); assertEquals(0, x.jobs.scheduled);
+
+        NativeProviderFirebaseDispatch.token(x.owner, "durable-successor", () -> forwarded[0]++);
+        long confirmed = x.meta().getLong("capture_sequence");
+        assertEquals(sequence + 1, confirmed); assertEquals(1, forwarded[0]);
+        NativeProviderFirebaseDispatch.token(x.owner, "durable-successor", () -> forwarded[0]++);
+        assertEquals(confirmed, x.meta().getLong("capture_sequence")); assertEquals(2, forwarded[0]);
         assertFalse(x.f.provider.storage.memory.raw.toString().contains("actual-native-callback"));
+        assertFalse(x.f.provider.storage.memory.raw.toString().contains("durable-successor"));
     }
     @Test public void readOnlyCursorNeverCommitsAndMalformedTokenNeverReplacesExistingCapture() throws Exception {
         Fixture x = new Fixture(false); int commits = x.f.provider.storage.memory.commits;
