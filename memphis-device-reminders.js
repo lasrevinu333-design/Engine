@@ -527,7 +527,7 @@
     const threadTitle = displayThreadTitle(row);
     const senderName = safeText(row?.last_sender_name, threadTitle);
     const isMemphis = safeText(row?.thread_type).toLowerCase() === 'bot' || threadTitle.toLowerCase() === 'memphis';
-    const preview = safeText(row?.last_message_body, isMemphis ? 'You have a new Memphis message.' : 'You have a new message.');
+    const preview = metadata.source === 'manager_inspection_feedback_v1' ? 'You have a new Memphis message.' : safeText(row?.last_message_body, isMemphis ? 'You have a new Memphis message.' : 'You have a new message.');
     const speakerName = state.currentDisplayName || row?.display_name || row?.employee_name;
     const lead = personalizedLead(speakerName);
     return {
