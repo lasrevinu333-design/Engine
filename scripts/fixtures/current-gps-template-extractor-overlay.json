@@ -1,0 +1,175 @@
+{
+  "core_sources": [
+    {
+      "path": "package.json",
+      "bytes": 6859,
+      "sha256": "f2f310de8faf1126d9ec0eb88571d77d440a537bc3000e7ce35eeb916885040a"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 154643,
+      "sha256": "2bb6b1f3245f1f6785155b9a9667b78b3abed87fe05a894b43c3129e2dced821"
+    }
+  ],
+  "templateExtractorHistory": [
+    {
+      "path": "package.json",
+      "kind": "changed",
+      "prior_bytes": 6801,
+      "prior_sha256": "d773b11134970d260e981ffb4bc28aabe0a32c0e677128e040536130256a7e4f",
+      "current_sha256": "f2f310de8faf1126d9ec0eb88571d77d440a537bc3000e7ce35eeb916885040a",
+      "hunks": [
+        {
+          "old_start": 100,
+          "old_count": 1,
+          "new_start": 100,
+          "new_count": 4,
+          "before": [
+            "    \"minimatch\": \"11.0.8\""
+          ],
+          "after": [
+            "    \"minimatch\": \"11.0.8\",",
+            "    \"@capacitor/cli@8.4.3\": {",
+            "      \"tar\": \"8.0.5\"",
+            "    }"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "package-lock.json",
+      "kind": "changed",
+      "prior_bytes": 156412,
+      "prior_sha256": "71b95aad7fe47aa313378a2c6b7c1d185d425112b24f1989f828da2887e32658",
+      "current_sha256": "2bb6b1f3245f1f6785155b9a9667b78b3abed87fe05a894b43c3129e2dced821",
+      "hunks": [
+        {
+          "old_start": 1623,
+          "old_count": 13,
+          "new_start": 1622,
+          "new_count": 0,
+          "before": [
+            "    \"node_modules/@isaacs/fs-minipass\": {",
+            "      \"version\": \"4.0.1\",",
+            "      \"resolved\": \"https://registry.npmjs.org/@isaacs/fs-minipass/-/fs-minipass-4.0.1.tgz\",",
+            "      \"integrity\": \"sha512-wgm9Ehl2jpeqP3zw/7mo3kRHFp5MEDhqAdwy1fTGkHAwnkGOVsgpvQhL8B5n1qlb01jV3n/bI0ZfZp5lWA1k4w==\",",
+            "      \"dev\": true,",
+            "      \"license\": \"ISC\",",
+            "      \"dependencies\": {",
+            "        \"minipass\": \"^7.0.4\"",
+            "      },",
+            "      \"engines\": {",
+            "        \"node\": \">=18.0.0\"",
+            "      }",
+            "    },"
+          ],
+          "after": []
+        },
+        {
+          "old_start": 2490,
+          "old_count": 10,
+          "new_start": 2476,
+          "new_count": 0,
+          "before": [
+            "    \"node_modules/chownr\": {",
+            "      \"version\": \"3.0.0\",",
+            "      \"resolved\": \"https://registry.npmjs.org/chownr/-/chownr-3.0.0.tgz\",",
+            "      \"integrity\": \"sha512-+IxzY9BZOQd/XuYPRmrvEVjF/nqj5kgT4kEq7VofrDoM1MxoRjEWkrCC3EtLi59TVawxTAn+orJwFQcrqEN1+g==\",",
+            "      \"dev\": true,",
+            "      \"license\": \"BlueOak-1.0.0\",",
+            "      \"engines\": {",
+            "        \"node\": \">=18\"",
+            "      }",
+            "    },"
+          ],
+          "after": []
+        },
+        {
+          "old_start": 3316,
+          "old_count": 13,
+          "new_start": 3292,
+          "new_count": 0,
+          "before": [
+            "    \"node_modules/minizlib\": {",
+            "      \"version\": \"3.1.0\",",
+            "      \"resolved\": \"https://registry.npmjs.org/minizlib/-/minizlib-3.1.0.tgz\",",
+            "      \"integrity\": \"sha512-KZxYo1BUkWD2TVFLr0MQoM8vUUigWD3LlD83a/75BqC+4qE0Hb1Vo5v1FgcfaNXvfXzr+5EhQ6ing/CaBijTlw==\",",
+            "      \"dev\": true,",
+            "      \"license\": \"MIT\",",
+            "      \"dependencies\": {",
+            "        \"minipass\": \"^7.1.2\"",
+            "      },",
+            "      \"engines\": {",
+            "        \"node\": \">= 18\"",
+            "      }",
+            "    },"
+          ],
+          "after": []
+        },
+        {
+          "old_start": 3963,
+          "old_count": 3,
+          "new_start": 3927,
+          "new_count": 3,
+          "before": [
+            "      \"version\": \"7.5.24\",",
+            "      \"resolved\": \"https://registry.npmjs.org/tar/-/tar-7.5.24.tgz\",",
+            "      \"integrity\": \"sha512-to/OxuCk5DeVONcjjODT7aeoRq5NIPPlfPc0tNML+wLlnf6u5BcJz97Uukv3pT3jzorkFhUevylkAiBr+ZmV2w==\","
+          ],
+          "after": [
+            "      \"version\": \"8.0.5\",",
+            "      \"resolved\": \"https://registry.npmjs.org/tar/-/tar-8.0.5.tgz\",",
+            "      \"integrity\": \"sha512-iYroSHv/iVs5Bfy7uXCZVTye64oecqEETP3jvxksDcJlf8E3hreHYyhT+Qu7b+JgniditLaQbk4ZujNAnPEX9w==\","
+          ]
+        },
+        {
+          "old_start": 3968,
+          "old_count": 7,
+          "new_start": 3931,
+          "new_count": 0,
+          "before": [
+            "      \"dependencies\": {",
+            "        \"@isaacs/fs-minipass\": \"^4.0.0\",",
+            "        \"chownr\": \"^3.0.0\",",
+            "        \"minipass\": \"^7.1.2\",",
+            "        \"minizlib\": \"^3.1.0\",",
+            "        \"yallist\": \"^5.0.0\"",
+            "      },"
+          ],
+          "after": []
+        },
+        {
+          "old_start": 3976,
+          "old_count": 1,
+          "new_start": 3933,
+          "new_count": 1,
+          "before": [
+            "        \"node\": \">=18\""
+          ],
+          "after": [
+            "        \"node\": \">=22\""
+          ]
+        },
+        {
+          "old_start": 4401,
+          "old_count": 10,
+          "new_start": 4357,
+          "new_count": 0,
+          "before": [
+            "    \"node_modules/yallist\": {",
+            "      \"version\": \"5.0.0\",",
+            "      \"resolved\": \"https://registry.npmjs.org/yallist/-/yallist-5.0.0.tgz\",",
+            "      \"integrity\": \"sha512-YgvUTfwqyc7UXVMrB+SImsVYSmTS8X/tSrtdNZMImM+n7+QTriRXyXim0mBrTXNeqzVF0KWGgHPeiyViFFrNDw==\",",
+            "      \"dev\": true,",
+            "      \"license\": \"BlueOak-1.0.0\",",
+            "      \"engines\": {",
+            "        \"node\": \">=18\"",
+            "      }",
+            "    },"
+          ],
+          "after": []
+        }
+      ]
+    }
+  ]
+}
