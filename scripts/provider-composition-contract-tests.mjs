@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {execFileSync} from 'node:child_process';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import {providerCompositionBytePins,withoutProviderComposition,assertNewProviderCompositionSource} from './provider-composition-source-boundary.mjs';
 import {withoutProviderMirror} from './provider-mirror-source-boundary.mjs';
 import {normalizeCurrentNativeAudioSequence} from './native-audio-sequence-source-boundary.mjs';
@@ -48,8 +49,16 @@ assert.match(read('AndroidProviderPlatform.java'),/Build.FINGERPRINT/);assert.do
 const java=readdirSync(dir).filter(n=>n.endsWith('.java')).map(read);
 assert.equal(java.filter(s=>/new NativeProviderTime.Profile\(/.test(s)).length,0);checks++;
 // Actual execution without Git proves all composed baseline guards remain portable.
-for(const script of ['native-removal-contract-tests.mjs','provider-clock-contract-tests.mjs']){
- const output=execFileSync(process.execPath,['scripts/'+script],{encoding:'utf8',env:{...process.env,PATH:''}});
- assert.match(output,/PASS/);checks++;
-}
+const execute = promisify(execFile);
+const portableChecks = [
+  ['native-removal-contract-tests.mjs', 'NATIVE_REMOVAL_SOURCE_PORTABILITY_PASS'],
+  ['provider-clock-contract-tests.mjs', 'PROVIDER_CLOCK_SOURCE_CONTRACT_PASS'],
+];
+await Promise.all(portableChecks.map(async ([script, marker]) => {
+  const {stdout} = await execute(process.execPath, ['scripts/' + script], {
+    encoding: 'utf8', env: {...process.env, PATH: ''},
+  });
+  assert.ok(stdout.includes(marker), script + ' did not complete its portable proof');
+}));
+checks += portableChecks.length;
 console.log(JSON.stringify({status:'PROVIDER_CONDITIONAL_COMPOSITION_SOURCE_PASS',checks,base:'033596e4e76b391ee119aa89eb69f1cc17e35ebc',qualified:false,factories:'SUSPENDED',bridgeExported:'separately pinned finite mirror delta'}));

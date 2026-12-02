@@ -1,0 +1,59 @@
+{
+  "core_sources": [
+    {
+      "path": "scripts/provider-composition-contract-tests.mjs",
+      "bytes": 6067,
+      "sha256": "a4ed5fadcddecfcb02bbfb3c977a3c871799fe3f33b496041bb3273cb61879fb"
+    }
+  ],
+  "portableProofHistory": [
+    {
+      "path": "scripts/provider-composition-contract-tests.mjs",
+      "kind": "changed",
+      "prior_bytes": 5727,
+      "prior_sha256": "a7f4b8400f7a822f7cf818bac69122dc183d232510b6ccacde811ff3af25ed59",
+      "current_sha256": "a4ed5fadcddecfcb02bbfb3c977a3c871799fe3f33b496041bb3273cb61879fb",
+      "hunks": [
+        {
+          "old_start": 4,
+          "old_count": 1,
+          "new_start": 4,
+          "new_count": 2,
+          "before": [
+            "import {execFileSync} from 'node:child_process';"
+          ],
+          "after": [
+            "import {execFile} from 'node:child_process';",
+            "import {promisify} from 'node:util';"
+          ]
+        },
+        {
+          "old_start": 51,
+          "old_count": 4,
+          "new_start": 52,
+          "new_count": 12,
+          "before": [
+            "for(const script of ['native-removal-contract-tests.mjs','provider-clock-contract-tests.mjs']){",
+            " const output=execFileSync(process.execPath,['scripts/'+script],{encoding:'utf8',env:{...process.env,PATH:''}});",
+            " assert.match(output,/PASS/);checks++;",
+            "}"
+          ],
+          "after": [
+            "const execute = promisify(execFile);",
+            "const portableChecks = [",
+            "  ['native-removal-contract-tests.mjs', 'NATIVE_REMOVAL_SOURCE_PORTABILITY_PASS'],",
+            "  ['provider-clock-contract-tests.mjs', 'PROVIDER_CLOCK_SOURCE_CONTRACT_PASS'],",
+            "];",
+            "await Promise.all(portableChecks.map(async ([script, marker]) => {",
+            "  const {stdout} = await execute(process.execPath, ['scripts/' + script], {",
+            "    encoding: 'utf8', env: {...process.env, PATH: ''},",
+            "  });",
+            "  assert.ok(stdout.includes(marker), script + ' did not complete its portable proof');",
+            "}));",
+            "checks += portableChecks.length;"
+          ]
+        }
+      ]
+    }
+  ]
+}
