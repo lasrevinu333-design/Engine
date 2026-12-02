@@ -409,8 +409,9 @@ assert.match(insightsHtml, /no new inspection entry is recorded/i,'Existing hist
 assert.doesNotMatch(insightsHtml, /<form\b|<textarea\b|type=["']submit["']/i,'No new inspection entry control');
 assert.match(insightsJs, /Inspection score unavailable/,'Missing historical evidence is not invented');
 for (const endpoint of ['cleaning-performance','session-facts','ticket-trends']) assert.match(insightsJs, new RegExp(endpoint));
-assert.deepEqual([...insightsJs.matchAll(/method\s*:\s*['"](POST|PUT|PATCH|DELETE)['"]/gi)].map(m=>m[1]),['POST'],'Only the existing manager cleaning correction is a declared write');
-assert.match(insightsJs,/save:\(id,operationId,body\)=>correctionEnvelope\(`[\s\S]*?\/corrections`,\{method:'POST',operationId,body\}\)/,'The one write remains the separately guarded correction route');
+assert.deepEqual([...insightsJs.matchAll(/method\s*:\s*['"](POST|PUT|PATCH|DELETE)['"]/gi)].map(m=>m[1]),['POST','POST'],'Only the manager cleaning correction and selected test-record archive declare writes');
+assert.match(insightsJs,/save:\(id,operationId,body\)=>correctionEnvelope\(`[\s\S]*?\/corrections`,\{method:'POST',operationId,body\}\)/,'The cleaning correction uses its separately guarded route');
+assert.match(insightsJs,/archiveRequest=\(action,body\)=>correctionEnvelope\('\/admin-api\/custodial\/insights\/archive\/'\+action,\s*\{method:'POST',body,operationId:body.preview_id,contract:'insights.archive.v1'\}\)/,'Selected test records use the guarded archive route and original preview identity');
 assert.match(insightsJs,/request\(query\(paths\[kind\],parameters\)\)/,'Analytics/history loads use the default GET reader');
 assert.match(insightsJs, /owner!==principal\(\)/,'Original named principal remains bound across reads');
 assert.match(insightsNativeAuth, /analytics-api/);
@@ -542,7 +543,7 @@ assert.match(custodialBridge, /clearRollbackFence/);
  const successor=mounted();successor.emit(ready(1),'A');successor.emit(ready(2),'B');successor.emit(ready(3),'A');successor.flush();
  assert.equal(successor.calls.filter(x=>x==='restore').length,1,'Only the latest original publication may launch its fresh verification');
 }
-assert.match(custodialJs, /async function prepareOfflineAuthority\(\) \{\s*if \(!navigator\.onLine \|\| !deviceId\(\)\) return false;\s*try \{\s*const snapshot=await request\('\/scan-api\/rpc',\{method:'POST',body:\{device_id:deviceId\(\),fn:'tool_get_offline_scan_authority_snapshot',args:\{p_device_id:deviceId\(\)\}\}\}\);\s*if \(snapshot\) return await window\.MemphisMobile\?\.saveOfflineScanAuthoritySnapshot\?\.\(snapshot\) === true;\s*\} catch \{/,
+assert.match(custodialJs, /async function prepareOfflineAuthority\(\) \{\s*if \(!navigator\.onLine \|\| !deviceId\(\)\) return false;\s*try \{\s*const snapshot=await request\('\/scan-api\/rpc',\{method:'POST',body:\{device_id:deviceId\(\),fn:'tool_get_offline_scan_authority_snapshot',args:\{p_device_id:deviceId\(\)\}\}\}\);\s*if \(snapshot && await window\.MemphisMobile\?\.saveOfflineScanAuthoritySnapshot\?\.\(snapshot\) === true\) \{\s*(?:\/\/[^\n]*\s*)?await window\.MemphisScanSync\?\.preparePhoneScanCompatibility\?\.\(\);\s*return true;\s*\}\s*\} catch \{/,
   'Home may prepare offline work only from an online identity-bound server snapshot admitted through the native bridge; failure must preserve existing authority');
 assert.equal((custodialJs.match(/void prepareOfflineAuthority\(\)\.then\(snapshotAnchored => \{/g) || []).length, 1,
   'Restoring the native-enrolled phone must prepare offline authority without blocking the employee');

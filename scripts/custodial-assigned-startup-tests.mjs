@@ -38,7 +38,7 @@ function fixture({enrolled=false,reject=false,delay=false,cached=null,missingPri
     assertOwnerContextClosed(implementation,scan,'actual startup gate and event owner');vm.runInNewContext(implementation,scan);
     window.MemphisScanSync.reconcileStartupRecovery=()=>{calls.push('protected-recovery');return scan.reconcileStartupRecovery();};
   }
-  const context={window,document:{getElementById:element},navigator:{onLine:false},console,queueMicrotask,classifyReadiness,createReadinessObservation,readinessPresentation,readinessSupportCode,installHourlyForecastKeyboard,bindPhoneUnlock,createPhonePresentation,setPhoneClockPresentation,
+  const context={window,URL,document:{getElementById:element},navigator:{onLine:false},console,queueMicrotask,classifyReadiness,createReadinessObservation,readinessPresentation,readinessSupportCode,installHourlyForecastKeyboard,bindPhoneUnlock,createPhonePresentation,setPhoneClockPresentation,
     __MZ_CUSTODIAL_OWNER_TEST_SUPPORT__:false,
     sessionStorage:{getItem:key=>memory.get(key)||null,setItem:(key,value)=>memory.set(key,value),removeItem:key=>memory.delete(key)},
     installHomeFacts:()=>({stop(){},update(){},authenticatedProfileRestored(){return true;},async restoreProfileFacts(){return true;}}),App:{addListener:async()=>{}},Network:{addListener:async()=>{}},StatusBar:{hide:async()=>{}},Promise,Date,Error};
