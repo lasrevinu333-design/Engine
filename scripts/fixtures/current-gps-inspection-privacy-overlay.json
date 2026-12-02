@@ -1,0 +1,60 @@
+{
+  "auxiliary": [
+    {
+      "path": "memphis-device-reminders.js",
+      "bytes": 72444,
+      "sha256": "b4b19586f6078b0f3bbffbe3d7ba6820c3df997854f9c058b5632b2472393b24"
+    }
+  ],
+  "presentation_sources": [
+    {
+      "path": "mobile/src/custodial/device-reminders-runtime.js",
+      "bytes": 84783,
+      "sha256": "b4725d43197ff99034a34617a35ed3075a6176a03249ce840255e243353e1216"
+    }
+  ],
+  "inspectionPrivacyHistory": [
+    {
+      "path": "memphis-device-reminders.js",
+      "kind": "changed",
+      "prior_bytes": 72353,
+      "prior_sha256": "f5bf07889a996d42739b8f40c22eb87a183bd49f7f454a2b5efc206e1108d0b0",
+      "current_sha256": "b4b19586f6078b0f3bbffbe3d7ba6820c3df997854f9c058b5632b2472393b24",
+      "hunks": [
+        {
+          "old_start": 530,
+          "old_count": 1,
+          "new_start": 530,
+          "new_count": 1,
+          "before": [
+            "    const preview = safeText(row?.last_message_body, isMemphis ? 'You have a new Memphis message.' : 'You have a new message.');"
+          ],
+          "after": [
+            "    const preview = metadata.source === 'manager_inspection_feedback_v1' ? 'You have a new Memphis message.' : safeText(row?.last_message_body, isMemphis ? 'You have a new Memphis message.' : 'You have a new message.');"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "mobile/src/custodial/device-reminders-runtime.js",
+      "kind": "changed",
+      "prior_bytes": 84692,
+      "prior_sha256": "ee25146b6258ab9ecc11307e610d92859ba5606d2c236871f1900bfcff637c11",
+      "current_sha256": "b4725d43197ff99034a34617a35ed3075a6176a03249ce840255e243353e1216",
+      "hunks": [
+        {
+          "old_start": 537,
+          "old_count": 1,
+          "new_start": 537,
+          "new_count": 1,
+          "before": [
+            "    const preview = safeText(row?.last_message_body, isMemphis ? 'You have a new Memphis message.' : 'You have a new message.');"
+          ],
+          "after": [
+            "    const preview = metadata.source === 'manager_inspection_feedback_v1' ? 'You have a new Memphis message.' : safeText(row?.last_message_body, isMemphis ? 'You have a new Memphis message.' : 'You have a new message.');"
+          ]
+        }
+      ]
+    }
+  ]
+}
