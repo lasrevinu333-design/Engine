@@ -11,7 +11,7 @@ const packageJson = JSON.parse(await read('package.json'));
 const mobilePackageJson = JSON.parse(await read('mobile/package.json'));
 assert.equal(packageJson.dependencies.react, '19.2.8');
 assert.equal(packageJson.dependencies['react-dom'], '19.2.8');
-assert.equal(packageJson.dependencies['react-router'], '8.3.0');
+assert.equal(packageJson.dependencies['react-router'], '8.5.3');
 assert.equal(packageJson.dependencies['react-router-dom'], undefined);
 assert.equal(packageJson.dependencies['@tanstack/react-query'], '5.101.4');
 assert.equal(packageJson.dependencies.zod, '4.6.6');

@@ -1,0 +1,261 @@
+{
+  "core_sources": [
+    {
+      "path": "package.json",
+      "bytes": 6801,
+      "sha256": "d773b11134970d260e981ffb4bc28aabe0a32c0e677128e040536130256a7e4f"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 156412,
+      "sha256": "71b95aad7fe47aa313378a2c6b7c1d185d425112b24f1989f828da2887e32658"
+    }
+  ],
+  "releaseDependencyHistory": [
+    {
+      "path": "package.json",
+      "kind": "changed",
+      "prior_bytes": 6801,
+      "prior_sha256": "a0a69ddb0d2d754ba4dc8eb8e09c9e49228f8e4167b4b4471149409a77569bc7",
+      "current_sha256": "d773b11134970d260e981ffb4bc28aabe0a32c0e677128e040536130256a7e4f",
+      "hunks": [
+        {
+          "old_start": 79,
+          "old_count": 1,
+          "new_start": 79,
+          "new_count": 1,
+          "before": [
+            "    \"react-router\": \"8.3.0\","
+          ],
+          "after": [
+            "    \"react-router\": \"8.5.3\","
+          ]
+        }
+      ]
+    },
+    {
+      "path": "package-lock.json",
+      "kind": "changed",
+      "prior_bytes": 155809,
+      "prior_sha256": "6d9ab3a980ac7feaa808a45e9e40ac104695e128e2833621f0d3b5f28eb12a89",
+      "current_sha256": "71b95aad7fe47aa313378a2c6b7c1d185d425112b24f1989f828da2887e32658",
+      "hunks": [
+        {
+          "old_start": 18,
+          "old_count": 1,
+          "new_start": 18,
+          "new_count": 1,
+          "before": [
+            "        \"react-router\": \"8.3.0\","
+          ],
+          "after": [
+            "        \"react-router\": \"8.5.3\","
+          ]
+        },
+        {
+          "old_start": 1769,
+          "old_count": 0,
+          "new_start": 1770,
+          "new_count": 6,
+          "before": [],
+          "after": [
+            "    \"node_modules/@remix-run/route-pattern\": {",
+            "      \"version\": \"0.22.1\",",
+            "      \"resolved\": \"https://registry.npmjs.org/@remix-run/route-pattern/-/route-pattern-0.22.1.tgz\",",
+            "      \"integrity\": \"sha512-czdGJWh09Lapvcqt7Vb09KlrU2PhRJ8xQaI+AItTuD9aDJ5MAgxnS38lnys6Ll+6RJEqPiaUqTwIQhVLwFvv+w==\",",
+            "      \"license\": \"MIT\"",
+            "    },"
+          ]
+        },
+        {
+          "old_start": 2126,
+          "old_count": 1,
+          "new_start": 2132,
+          "new_count": 1,
+          "before": [
+            "      \"dev\": true,"
+          ],
+          "after": [
+            "      \"devOptional\": true,"
+          ]
+        },
+        {
+          "old_start": 2136,
+          "old_count": 1,
+          "new_start": 2142,
+          "new_count": 1,
+          "before": [
+            "      \"dev\": true,"
+          ],
+          "after": [
+            "      \"devOptional\": true,"
+          ]
+        },
+        {
+          "old_start": 2556,
+          "old_count": 3,
+          "new_start": 2562,
+          "new_count": 3,
+          "before": [
+            "      \"version\": \"7.0.6\",",
+            "      \"resolved\": \"https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz\",",
+            "      \"integrity\": \"sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==\","
+          ],
+          "after": [
+            "      \"version\": \"7.1.2\",",
+            "      \"resolved\": \"https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz\",",
+            "      \"integrity\": \"sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==\","
+          ]
+        },
+        {
+          "old_start": 2574,
+          "old_count": 1,
+          "new_start": 2580,
+          "new_count": 1,
+          "before": [
+            "      \"dev\": true,"
+          ],
+          "after": [
+            "      \"devOptional\": true,"
+          ]
+        },
+        {
+          "old_start": 3658,
+          "old_count": 3,
+          "new_start": 3664,
+          "new_count": 3,
+          "before": [
+            "      \"version\": \"8.3.0\",",
+            "      \"resolved\": \"https://registry.npmjs.org/react-router/-/react-router-8.3.0.tgz\",",
+            "      \"integrity\": \"sha512-qyPMvW83jGIct3yiieisxdk9M745anqhpIMKN5m1t6yBMfgVPpt77aHOqs5fUlEJRMCGffg9BaQLH9oPVOL7xQ==\","
+          ],
+          "after": [
+            "      \"version\": \"8.5.3\",",
+            "      \"resolved\": \"https://registry.npmjs.org/react-router/-/react-router-8.5.3.tgz\",",
+            "      \"integrity\": \"sha512-oPYDMFH4CFeJ8n2dKvKHPAByYQhEikuvUf6OruNMuxgrq2hvZn7jz0cO/IdFW//EH1a/Vcwi84v405B2Q/gxTw==\","
+          ]
+        },
+        {
+          "old_start": 3662,
+          "old_count": 0,
+          "new_start": 3669,
+          "new_count": 1,
+          "before": [],
+          "after": [
+            "        \"@remix-run/route-pattern\": \"^0.22.1\","
+          ]
+        },
+        {
+          "old_start": 3668,
+          "old_count": 0,
+          "new_start": 3676,
+          "new_count": 2,
+          "before": [],
+          "after": [
+            "        \"@types/react\": \">=19.2.0\",",
+            "        \"@types/react-dom\": \">=19.2.0\","
+          ]
+        },
+        {
+          "old_start": 3672,
+          "old_count": 0,
+          "new_start": 3682,
+          "new_count": 6,
+          "before": [],
+          "after": [
+            "        \"@types/react\": {",
+            "          \"optional\": true",
+            "        },",
+            "        \"@types/react-dom\": {",
+            "          \"optional\": true",
+            "        },"
+          ]
+        },
+        {
+          "old_start": 3948,
+          "old_count": 3,
+          "new_start": 3963,
+          "new_count": 3,
+          "before": [
+            "      \"version\": \"7.5.21\",",
+            "      \"resolved\": \"https://registry.npmjs.org/tar/-/tar-7.5.21.tgz\",",
+            "      \"integrity\": \"sha512-XdhtCvlMywwxpCW8YEq3lOXBJpUPTR2OHHcwLPO3HwsJqOHa2Ok/oJ7ruGzp+JrKoRPVCzJwAdEjqLW/vNRPHA==\","
+          ],
+          "after": [
+            "      \"version\": \"7.5.24\",",
+            "      \"resolved\": \"https://registry.npmjs.org/tar/-/tar-7.5.24.tgz\",",
+            "      \"integrity\": \"sha512-to/OxuCk5DeVONcjjODT7aeoRq5NIPPlfPc0tNML+wLlnf6u5BcJz97Uukv3pT3jzorkFhUevylkAiBr+ZmV2w==\","
+          ]
+        },
+        {
+          "old_start": 4271,
+          "old_count": 3,
+          "new_start": 4286,
+          "new_count": 3,
+          "before": [
+            "      \"version\": \"0.7.5\",",
+            "      \"resolved\": \"https://registry.npmjs.org/websocket-driver/-/websocket-driver-0.7.5.tgz\",",
+            "      \"integrity\": \"sha512-ZL2+3c7kMBdIRCMz6l8jQMHyGVxj+UL+xVk74Ombiciboca8rHa15L86B19E5oh1pL9Ii/uj54gtsIrZGMo6zA==\","
+          ],
+          "after": [
+            "      \"version\": \"0.8.3\",",
+            "      \"resolved\": \"https://registry.npmjs.org/websocket-driver/-/websocket-driver-0.8.3.tgz\",",
+            "      \"integrity\": \"sha512-p8+UX0d2H+gKfbaHOhr201sNQ/+vmkCULSGqRJp5pOxzOG8KKGnbuzqDuhoPqnKNC/vgM1c0COdMKSTjasDNpA==\","
+          ]
+        },
+        {
+          "old_start": 4278,
+          "old_count": 1,
+          "new_start": 4293,
+          "new_count": 1,
+          "before": [
+            "        \"websocket-extensions\": \">=0.1.1\""
+          ],
+          "after": [
+            "        \"websocket-extensions\": \">=0.2.0\""
+          ]
+        },
+        {
+          "old_start": 4281,
+          "old_count": 1,
+          "new_start": 4296,
+          "new_count": 1,
+          "before": [
+            "        \"node\": \">=0.8.0\""
+          ],
+          "after": [
+            "        \"node\": \">=0.10.0\""
+          ]
+        },
+        {
+          "old_start": 4285,
+          "old_count": 3,
+          "new_start": 4300,
+          "new_count": 3,
+          "before": [
+            "      \"version\": \"0.1.4\",",
+            "      \"resolved\": \"https://registry.npmjs.org/websocket-extensions/-/websocket-extensions-0.1.4.tgz\",",
+            "      \"integrity\": \"sha512-OqedPIGOfsDlo31UNwYbCFMSaO9m9G/0faIHj5/dZFDMFqPTcx6UwqyOy3COEaEOg/9VsGIpdqn62W5KhoKSpg==\","
+          ],
+          "after": [
+            "      \"version\": \"0.3.0\",",
+            "      \"resolved\": \"https://registry.npmjs.org/websocket-extensions/-/websocket-extensions-0.3.0.tgz\",",
+            "      \"integrity\": \"sha512-BPYQfFy0QTIibncavBZWTnHn1SpJzq1f+2u6qPN6SnoaTwKNV5U/PKhgddcmGdPZuPnXXw41AYi0u8BqOkbEbA==\","
+          ]
+        },
+        {
+          "old_start": 4290,
+          "old_count": 1,
+          "new_start": 4305,
+          "new_count": 1,
+          "before": [
+            "        \"node\": \">=0.8.0\""
+          ],
+          "after": [
+            "        \"node\": \">=0.10.0\""
+          ]
+        }
+      ]
+    }
+  ]
+}
