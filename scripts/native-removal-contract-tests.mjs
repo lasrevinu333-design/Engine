@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {execFileSync} from 'node:child_process';
+import {execFile,execFileSync} from 'node:child_process';
+import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import {withoutRemovalTransport} from './native-removal-source-boundary.mjs';
 import {assertNativeBaseline,sourceSha256} from './native-source-baselines.mjs';
@@ -66,11 +67,31 @@ for(const [from,to] of [['cipher.destroyKey();','/* no finalization wipe */'],['
 assert.throws(()=>assertNativeBaseline('unknown',path,engine));checks++;
 // Real portable execution of all affected source suites. PATH is empty: a
 // local Git-object dependency fails instead of silently using this worktree.
-const portable=[];
-for(const script of ['native-readiness-observation-tests.mjs','provider-local-owner-contract-tests.mjs',
- 'provider-runtime-construction-tests.mjs','provider-registration-contract-tests.mjs','provider-component-contract-tests.mjs','cleaning-provider-isolation-tests.mjs']){
- const output=execFileSync(process.execPath,['scripts/'+script],{cwd:root,env:{...process.env,PATH:''},encoding:'utf8'});
- assert.match(output,/PASS/);portable.push(script);checks++;
+const portableChecks = [
+  ['native-readiness-observation-tests.mjs', 'NATIVE_READONLY_READINESS_SOURCE_WIRE_PASS'],
+  ['provider-local-owner-contract-tests.mjs', 'PROVIDER_LOCAL_OWNER_SOURCE_CONTRACT_PASS'],
+  ['provider-runtime-construction-tests.mjs', 'PROVIDER_RUNTIME_CONSTRUCTION_SOURCE_CONTRACT_PASS'],
+  ['provider-registration-contract-tests.mjs', 'PROVIDER_REGISTRATION_SOURCE_CONTRACT_PASS'],
+  ['provider-component-contract-tests.mjs', 'PROVIDER_COMPONENT_SOURCE_CONTRACT_PASS'],
+  ['cleaning-provider-isolation-tests.mjs', 'PASS_CLEANING_PROVIDER_SOURCE_ISOLATION'],
+];
+// Each read-only proof still runs in its own process with an empty PATH.
+// Bound concurrent inventory reads even when the composition suite calls us.
+const execute = promisify(execFile);
+const portable = [];
+for (let i = 0; i < portableChecks.length; i += 3) {
+  const results = await Promise.allSettled(portableChecks.slice(i, i + 3).map(async ([script, marker]) => {
+    const {stdout} = await execute(process.execPath, ['scripts/' + script], {
+      cwd: root, env: {...process.env, PATH: ''}, encoding: 'utf8',
+    });
+    assert.ok(stdout.includes(marker), script + ' did not complete its portable proof');
+    return script;
+  }));
+  for (const result of results) {
+    if (result.status === 'rejected') throw result.reason;
+    portable.push(result.value);
+    checks++;
+  }
 }
 const currentRemoval=JSON.parse(execFileSync(process.execPath,['scripts/native-removal-contract-tests.mjs','--new-removal-preflight-only'],{cwd:root,env:{...process.env,PATH:''},encoding:'utf8'}));
 assert.equal(currentRemoval.passed,5);assert.equal(currentRemoval.local_removal_intents,0);assert.equal(currentRemoval.removal_effects,0);checks+=5;
