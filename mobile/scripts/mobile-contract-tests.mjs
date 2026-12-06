@@ -543,8 +543,16 @@ assert.match(custodialBridge, /clearRollbackFence/);
  const successor=mounted();successor.emit(ready(1),'A');successor.emit(ready(2),'B');successor.emit(ready(3),'A');successor.flush();
  assert.equal(successor.calls.filter(x=>x==='restore').length,1,'Only the latest original publication may launch its fresh verification');
 }
-assert.match(custodialJs, /async function prepareOfflineAuthority\(\) \{\s*if \(!navigator\.onLine \|\| !deviceId\(\)\) return false;\s*try \{\s*const snapshot=await request\('\/scan-api\/rpc',\{method:'POST',body:\{device_id:deviceId\(\),fn:'tool_get_offline_scan_authority_snapshot',args:\{p_device_id:deviceId\(\)\}\}\}\);\s*if \(snapshot && await window\.MemphisMobile\?\.saveOfflineScanAuthoritySnapshot\?\.\(snapshot\) === true\) \{\s*(?:\/\/[^\n]*\s*)?await window\.MemphisScanSync\?\.preparePhoneScanCompatibility\?\.\(\);\s*return true;\s*\}\s*\} catch \{/,
-  'Home may prepare offline work only from an online identity-bound server snapshot admitted through the native bridge; failure must preserve existing authority');
+{
+  const prepare = custodialJs.slice(custodialJs.indexOf('async function prepareOfflineAuthority()'),
+    custodialJs.indexOf('async function ensurePhoneNotifications()'));
+  assert.match(prepare, /const id = deviceId\(\);\s*if \(!navigator\.onLine \|\| !id\) return false;/);
+  assert.match(prepare, /const generation = security\.getStatus\(\)\.generation;\s*let snapshot;\s*try \{\s*snapshot = await request\('\/scan-api\/rpc', \{\s*method: 'POST', expectedGeneration: generation,\s*body: \{ device_id: id, fn: 'tool_get_offline_scan_authority_snapshot', args: \{ p_device_id: id \} \},\s*\}\);\s*\} catch \(error\) \{/,
+    'Only an online snapshot from the authenticated phone may prepare offline work');
+  assert.match(prepare, /error\.payload\.code === 'release_canary_paused' && error\.payload\.retryable === false/);
+  assert.match(prepare, /await request\('\/scan-api\/rpc', \{\s*method: 'POST', expectedGeneration: generation,\s*body: \{ device_id: id, fn: 'tool_get_system_settings', args: \{\} \},\s*\}\)\.catch\(\(\) => null\);\s*return false;\s*\}\s*try \{\s*if \(snapshot && await window\.MemphisMobile\?\.saveOfflineScanAuthoritySnapshot\?\.\(snapshot\) === true\) \{\s*(?:\/\/[^\n]*\s*)?await window\.MemphisScanSync\?\.preparePhoneScanCompatibility\?\.\(\);\s*return true;\s*\}\s*\} catch \{/,
+    'A failed snapshot or a settings read cannot replace existing authority or prime compatibility');
+}
 assert.equal((custodialJs.match(/void prepareOfflineAuthority\(\)\.then\(snapshotAnchored => \{/g) || []).length, 1,
   'Restoring the native-enrolled phone must prepare offline authority without blocking the employee');
 assert.match(custodialJs, /readinessObservation\.accept\(readinessToken, readinessPrincipal\(\), \{ serverConfirmed: true, snapshotAnchored,/,

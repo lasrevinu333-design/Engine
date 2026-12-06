@@ -19,6 +19,8 @@ import {credentialRecoveryReasonForResponse,reconcileEnrollmentConfirmationRequi
 // platform/HTTP/DOM adapters synthetic. No browser, device, native vault, real
 // credential, external request, or runtime permission is created by this test.
 const cases=['fresh-browser','fresh-native-status-refresh','optional-cache-write-failure','protected-open-finish',
+  'pilot-paused','pilot-read-failed','pilot-ordinary-503','pilot-wrong-status','pilot-generation-change',
+  'pilot-browser','pilot-retryable','pilot-online',
   'http401-canonical','http403-operational','http500-cached','network-cached','malformed-profile-cached',
   'response-generation-change','response-principal-rotation','response-revocation',
   'cache-generation-change','cache-principal-rotation','cache-revocation','cache-unavailable','cache-profile-mutation',
@@ -40,6 +42,9 @@ if(!process.argv.includes('--case')){
 }
 
 async function run(name){
+  const pilot = name.startsWith('pilot-');
+  const nativeVault = name === 'fresh-native-status-refresh' || (pilot && name !== 'pilot-browser');
+  const scanRequests = [], snapshots = [];
   let checks=0;const eq=(actual,expected,message)=>{assert.deepEqual(actual,expected,message);checks++;};
   const uuid=n=>`a9000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
   const P={schema_version:'custodial-protected-principal.v1',device_id:'KIOSK_08',employee_id:uuid(1),credential_id:uuid(2),credential_operation_id:uuid(3),assignment_epoch:1,installation_seal:'synthetic-home-auth-seal',enrolled_at:'2026-08-01T00:00:00.000Z'};
@@ -73,10 +78,22 @@ async function run(name){
   const API='https://synthetic.invalid';
   const bridgeContext={security,credentialStore,localStorage:globalThis.localStorage,bridgeReady:Promise.resolve(),principalIdentity,profileMatchesPrincipal,protectedPrincipal,
     deviceId:()=>security.getStatus().deviceId,API,API_ORIGIN:API,URL,Headers,Request,Response,FormData,Blob,Date,Error,
-    target:input=>new URL(input instanceof Request?input.url:input),rawFetch:()=>{throw Error('Unmocked transport denied');},nativeVault:name==='fresh-native-status-refresh',browserTestBuild:true,
-    browserCredentialTransport:{authorizedFetch:async input=>{
+    target:input=>new URL(input instanceof Request?input.url:input),rawFetch:()=>{throw Error('Unmocked transport denied');},nativeVault,browserTestBuild:true,
+    browserCredentialTransport:{authorizedFetch:async (input,init)=>{
       const path=new URL(input).pathname;calls.push({kind:'authenticated',path,generation:security.getStatus().generation});
       const p=security.getStatus().principal;
+      if (path === '/scan-api/rpc') {
+        const body = JSON.parse(init.body);
+        scanRequests.push({method:init.method,body});
+        if (body.fn === 'tool_get_system_settings') {
+          if (name === 'pilot-read-failed') throw Error('Synthetic settings read failed');
+          return Response.json({ok:true,data:{system_enabled:true}});
+        }
+        if (name === 'pilot-online') return Response.json({ok:true,data:{snapshot_id:'synthetic'}});
+        if (name === 'pilot-generation-change') await security.ensureSecurityState();
+        const code = name === 'pilot-ordinary-503' ? 'service_unavailable' : 'release_canary_paused';
+        return Response.json({ok:false,code,retryable:name === 'pilot-retryable'}, {status:name === 'pilot-wrong-status' ? 403 : 503});
+      }
       if(path==='/device-auth/status'){
         authCount++;
         if(rotated)throw Error('No second synthetic assignment authorization was supplied');
@@ -95,12 +112,12 @@ async function run(name){
     }},
     // This suite concerns the authenticated profile fence, not provider effects.
     scheduleNotificationAuthority:{beginResponse:async()=>null,observe:async()=>true,unavailable:async()=>{}},reconcileScheduleNotifications:async()=>{},
-    responsePayload:r=>r.clone().json(),responseError:(r)=>Object.assign(new Error('Synthetic HTTP rejection'),{status:r.status}),
     credentialRecoveryReasonForResponse,reconcileEnrollmentConfirmationRequired,
   };
-  bridgeContext.nativeCustodialAuthorizedFetch=({input})=>bridgeContext.browserCredentialTransport.authorizedFetch(input);
+  bridgeContext.nativeCustodialAuthorizedFetch=({input,init})=>bridgeContext.browserCredentialTransport.authorizedFetch(input,init);
   vm.createContext(bridgeContext);
   vm.runInContext(slice('  function currentPrincipal()','  function readScanEntryAttestation(')
+    +slice('  async function responsePayload(', '  function safeEnrollmentTerminalMessage(')
     +slice('  async function requireRecoveryForRejectedCredential(','  async function confirmPendingEnrollment(')
     +'\nglobalThis.exactBridge={requestEnvelope,saveCustodialHomeCache,readCustodialHomeCache,currentPrincipalIdentity};',bridgeContext);
   const actualBridge=bridgeContext.exactBridge;
@@ -109,6 +126,8 @@ async function run(name){
     MemphisUI:{resolveOpenScanSession:()=>name==='protected-open-finish'?{state:'open',session:{location_name:'Original protected Place',location_code:'NOCX',status:'pending_submit',session_uuid:'11111111-1111-4111-8111-111111111111'}}:{state:'none'}},
     MemphisScanSync:{ready:Promise.resolve(true),listActions:async()=>[],recoverLocalCompletionIntents:async()=>{if(name==='startup-recovery-failure')throw Error('Original Finish requires recovery');},reconcileStartupRecovery:async()=>({state:name==='startup-manager-required'?'manager_required':'none'})},
     MemphisMobile:{whenReady:async()=>{},resumePendingSecurityWorkflow:async()=>{},
+      nativeOfflineTimeAuthority:nativeVault,
+      saveOfflineScanAuthoritySnapshot:async snapshot=>{snapshots.push(snapshot);return true;},
       principalIdentity:actualBridge.currentPrincipalIdentity,profileMatchesPrincipal:p=>{
         if(inHandshake&&name==='handshake-reentry')controller.stop();
         if(inHandshake&&name==='handshake-exception')throw Error('Synthetic current principal read failed');
@@ -127,7 +146,7 @@ async function run(name){
       },readCustodialHomeCache:actualBridge.readCustodialHomeCache,
       requestJson:async(path,options)=>(await actualBridge.requestEnvelope(path,options)).data},
   };
-  const context={window,document,navigator:{onLine:false},sessionStorage,console,Date,Error,Promise,classifyReadiness,createReadinessObservation,readinessPresentation,readinessSupportCode,installHourlyForecastKeyboard,bindPhoneUnlock,createPhonePresentation,setPhoneClockPresentation,
+  const context={window,document,navigator:{onLine:pilot},sessionStorage,console,Date,Error,Promise,classifyReadiness,createReadinessObservation,readinessPresentation,readinessSupportCode,installHourlyForecastKeyboard,bindPhoneUnlock,createPhonePresentation,setPhoneClockPresentation,
     installHomeFacts:options=>{
       controller=installHomeFacts(options);
       // Observe the actual local method; only hostile boundary cases alter its
@@ -147,8 +166,20 @@ async function run(name){
   vm.runInContext(executable+'\nglobalThis.__restore=restore;',context);
   await context.__startup;for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve));
   try{
-    const success=['fresh-browser','fresh-native-status-refresh','optional-cache-write-failure','protected-open-finish'].includes(name);
-    if(success){
+    const success=pilot||['fresh-browser','fresh-native-status-refresh','optional-cache-write-failure','protected-open-finish'].includes(name);
+    if (pilot) {
+      const expected = [{method:'POST',body:{device_id:P.device_id,fn:'tool_get_offline_scan_authority_snapshot',args:{p_device_id:P.device_id}}}];
+      if (name === 'pilot-paused' || name === 'pilot-read-failed') {
+        expected.push({method:'POST',body:{device_id:P.device_id,fn:'tool_get_system_settings',args:{}}});
+      }
+      eq(scanRequests,expected,'only an explicitly paused native pilot checks settings once');
+      eq(snapshots,name === 'pilot-online' ? [{snapshot_id:'synthetic'}] : [],'settings cannot replace offline authority');
+      eq(security.getStatus().quarantined,false,'a pause does not revoke the phone');
+    }
+    if (name === 'pilot-generation-change') {
+      eq(element('home-shift').textContent,'Schedule unavailable','a superseded response cannot supply Home facts');
+      eq(handshakes.some(h=>h.accepted),true,'generation advanced after authenticated Home entry');
+    } else if(success){
       eq(material.filter(e=>e.state==='enrolled').length,1,'real runtime emits one material-ready event');
       eq(security.getStatus().generation>material[0].generation,true,'real repeated ready checks advance generation without a new event');
       eq(element('home').hidden,false,'fresh authenticated current profile reaches Home');

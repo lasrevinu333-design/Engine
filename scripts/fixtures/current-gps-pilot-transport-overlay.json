@@ -1,0 +1,220 @@
+{
+  "core_sources": [
+    {
+      "path": "mobile/src/custodial/app.js",
+      "bytes": 29306,
+      "sha256": "d278b2353ae18f270ff7bc0e8c631746d435b3f9ae2aebbf01f1c874c2b1d796"
+    },
+    {
+      "path": "scripts/custodial-home-authenticated-restore-tests.mjs",
+      "bytes": 20235,
+      "sha256": "251189a076efec7812886ce6e0322529ee9f9d5d2dcd50c425e18a43d9a6c02f"
+    }
+  ],
+  "pilotTransportHistory": [
+    {
+      "path": "mobile/src/custodial/app.js",
+      "kind": "changed",
+      "prior_bytes": 28231,
+      "prior_sha256": "460329dc830d82e819092ccaf89cf2ae899bed77933e439948f6d47bd7901477",
+      "current_sha256": "d278b2353ae18f270ff7bc0e8c631746d435b3f9ae2aebbf01f1c874c2b1d796",
+      "hunks": [
+        {
+          "old_start": 336,
+          "old_count": 1,
+          "new_start": 336,
+          "new_count": 5,
+          "before": [
+            "  if (!navigator.onLine || !deviceId()) return false;"
+          ],
+          "after": [
+            "  const id = deviceId();",
+            "  if (!navigator.onLine || !id) return false;",
+            "  const principal = readinessPrincipal();",
+            "  const generation = security.getStatus().generation;",
+            "  let snapshot;"
+          ]
+        },
+        {
+          "old_start": 338,
+          "old_count": 1,
+          "new_start": 342,
+          "new_count": 20,
+          "before": [
+            "    const snapshot=await request('/scan-api/rpc',{method:'POST',body:{device_id:deviceId(),fn:'tool_get_offline_scan_authority_snapshot',args:{p_device_id:deviceId()}}});"
+          ],
+          "after": [
+            "    snapshot = await request('/scan-api/rpc', {",
+            "      method: 'POST', expectedGeneration: generation,",
+            "      body: { device_id: id, fn: 'tool_get_offline_scan_authority_snapshot', args: { p_device_id: id } },",
+            "    });",
+            "  } catch (error) {",
+            "    // A manager-paused pilot admits only this signed read. The server records",
+            "    // the proof. Settings never substitute for a snapshot or resume the phone.",
+            "    const paused = error?.status === 503 && error.payload?.ok === false",
+            "      && error.payload.code === 'release_canary_paused' && error.payload.retryable === false;",
+            "    if (!paused || window.MemphisMobile?.nativeOfflineTimeAuthority !== true || !navigator.onLine) return false;",
+            "    const current = security.getStatus();",
+            "    if (!canInspectProtectedReadiness(current, principal) || current.generation !== generation",
+            "      || current.deviceId !== id || readinessPrincipal() !== principal) return false;",
+            "    await request('/scan-api/rpc', {",
+            "      method: 'POST', expectedGeneration: generation,",
+            "      body: { device_id: id, fn: 'tool_get_system_settings', args: {} },",
+            "    }).catch(() => null);",
+            "    return false;",
+            "  }",
+            "  try {"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "scripts/custodial-home-authenticated-restore-tests.mjs",
+      "kind": "changed",
+      "prior_bytes": 18075,
+      "prior_sha256": "0b36b37f8e5f701ca1db435b20c105d23682a9f5f92d5dabd7af32ea89a22570",
+      "current_sha256": "251189a076efec7812886ce6e0322529ee9f9d5d2dcd50c425e18a43d9a6c02f",
+      "hunks": [
+        {
+          "old_start": 21,
+          "old_count": 0,
+          "new_start": 22,
+          "new_count": 2,
+          "before": [],
+          "after": [
+            "  'pilot-paused','pilot-read-failed','pilot-ordinary-503','pilot-wrong-status','pilot-generation-change',",
+            "  'pilot-browser','pilot-retryable','pilot-online',"
+          ]
+        },
+        {
+          "old_start": 42,
+          "old_count": 0,
+          "new_start": 45,
+          "new_count": 3,
+          "before": [],
+          "after": [
+            "  const pilot = name.startsWith('pilot-');",
+            "  const nativeVault = name === 'fresh-native-status-refresh' || (pilot && name !== 'pilot-browser');",
+            "  const scanRequests = [], snapshots = [];"
+          ]
+        },
+        {
+          "old_start": 76,
+          "old_count": 2,
+          "new_start": 81,
+          "new_count": 2,
+          "before": [
+            "    target:input=>new URL(input instanceof Request?input.url:input),rawFetch:()=>{throw Error('Unmocked transport denied');},nativeVault:name==='fresh-native-status-refresh',browserTestBuild:true,",
+            "    browserCredentialTransport:{authorizedFetch:async input=>{"
+          ],
+          "after": [
+            "    target:input=>new URL(input instanceof Request?input.url:input),rawFetch:()=>{throw Error('Unmocked transport denied');},nativeVault,browserTestBuild:true,",
+            "    browserCredentialTransport:{authorizedFetch:async (input,init)=>{"
+          ]
+        },
+        {
+          "old_start": 79,
+          "old_count": 0,
+          "new_start": 85,
+          "new_count": 12,
+          "before": [],
+          "after": [
+            "      if (path === '/scan-api/rpc') {",
+            "        const body = JSON.parse(init.body);",
+            "        scanRequests.push({method:init.method,body});",
+            "        if (body.fn === 'tool_get_system_settings') {",
+            "          if (name === 'pilot-read-failed') throw Error('Synthetic settings read failed');",
+            "          return Response.json({ok:true,data:{system_enabled:true}});",
+            "        }",
+            "        if (name === 'pilot-online') return Response.json({ok:true,data:{snapshot_id:'synthetic'}});",
+            "        if (name === 'pilot-generation-change') await security.ensureSecurityState();",
+            "        const code = name === 'pilot-ordinary-503' ? 'service_unavailable' : 'release_canary_paused';",
+            "        return Response.json({ok:false,code,retryable:name === 'pilot-retryable'}, {status:name === 'pilot-wrong-status' ? 403 : 503});",
+            "      }"
+          ]
+        },
+        {
+          "old_start": 98,
+          "old_count": 1,
+          "new_start": 114,
+          "new_count": 0,
+          "before": [
+            "    responsePayload:r=>r.clone().json(),responseError:(r)=>Object.assign(new Error('Synthetic HTTP rejection'),{status:r.status}),"
+          ],
+          "after": []
+        },
+        {
+          "old_start": 101,
+          "old_count": 1,
+          "new_start": 117,
+          "new_count": 1,
+          "before": [
+            "  bridgeContext.nativeCustodialAuthorizedFetch=({input})=>bridgeContext.browserCredentialTransport.authorizedFetch(input);"
+          ],
+          "after": [
+            "  bridgeContext.nativeCustodialAuthorizedFetch=({input,init})=>bridgeContext.browserCredentialTransport.authorizedFetch(input,init);"
+          ]
+        },
+        {
+          "old_start": 103,
+          "old_count": 0,
+          "new_start": 120,
+          "new_count": 1,
+          "before": [],
+          "after": [
+            "    +slice('  async function responsePayload(', '  function safeEnrollmentTerminalMessage(')"
+          ]
+        },
+        {
+          "old_start": 111,
+          "old_count": 0,
+          "new_start": 129,
+          "new_count": 2,
+          "before": [],
+          "after": [
+            "      nativeOfflineTimeAuthority:nativeVault,",
+            "      saveOfflineScanAuthoritySnapshot:async snapshot=>{snapshots.push(snapshot);return true;},"
+          ]
+        },
+        {
+          "old_start": 130,
+          "old_count": 1,
+          "new_start": 149,
+          "new_count": 1,
+          "before": [
+            "  const context={window,document,navigator:{onLine:false},sessionStorage,console,Date,Error,Promise,classifyReadiness,createReadinessObservation,readinessPresentation,readinessSupportCode,installHourlyForecastKeyboard,bindPhoneUnlock,createPhonePresentation,setPhoneClockPresentation,"
+          ],
+          "after": [
+            "  const context={window,document,navigator:{onLine:pilot},sessionStorage,console,Date,Error,Promise,classifyReadiness,createReadinessObservation,readinessPresentation,readinessSupportCode,installHourlyForecastKeyboard,bindPhoneUnlock,createPhonePresentation,setPhoneClockPresentation,"
+          ]
+        },
+        {
+          "old_start": 150,
+          "old_count": 2,
+          "new_start": 169,
+          "new_count": 14,
+          "before": [
+            "    const success=['fresh-browser','fresh-native-status-refresh','optional-cache-write-failure','protected-open-finish'].includes(name);",
+            "    if(success){"
+          ],
+          "after": [
+            "    const success=pilot||['fresh-browser','fresh-native-status-refresh','optional-cache-write-failure','protected-open-finish'].includes(name);",
+            "    if (pilot) {",
+            "      const expected = [{method:'POST',body:{device_id:P.device_id,fn:'tool_get_offline_scan_authority_snapshot',args:{p_device_id:P.device_id}}}];",
+            "      if (name === 'pilot-paused' || name === 'pilot-read-failed') {",
+            "        expected.push({method:'POST',body:{device_id:P.device_id,fn:'tool_get_system_settings',args:{}}});",
+            "      }",
+            "      eq(scanRequests,expected,'only an explicitly paused native pilot checks settings once');",
+            "      eq(snapshots,name === 'pilot-online' ? [{snapshot_id:'synthetic'}] : [],'settings cannot replace offline authority');",
+            "      eq(security.getStatus().quarantined,false,'a pause does not revoke the phone');",
+            "    }",
+            "    if (name === 'pilot-generation-change') {",
+            "      eq(element('home-shift').textContent,'Schedule unavailable','a superseded response cannot supply Home facts');",
+            "      eq(handshakes.some(h=>h.accepted),true,'generation advanced after authenticated Home entry');",
+            "    } else if(success){"
+          ]
+        }
+      ]
+    }
+  ]
+}

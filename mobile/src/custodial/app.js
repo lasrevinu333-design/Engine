@@ -333,9 +333,32 @@ function showAssignmentNeeded(_message = '', status = null) {
     : 'Custodial could not verify this phone’s saved setup. Your work has not been erased.';
 }
 async function prepareOfflineAuthority() {
-  if (!navigator.onLine || !deviceId()) return false;
+  const id = deviceId();
+  if (!navigator.onLine || !id) return false;
+  const principal = readinessPrincipal();
+  const generation = security.getStatus().generation;
+  let snapshot;
   try {
-    const snapshot=await request('/scan-api/rpc',{method:'POST',body:{device_id:deviceId(),fn:'tool_get_offline_scan_authority_snapshot',args:{p_device_id:deviceId()}}});
+    snapshot = await request('/scan-api/rpc', {
+      method: 'POST', expectedGeneration: generation,
+      body: { device_id: id, fn: 'tool_get_offline_scan_authority_snapshot', args: { p_device_id: id } },
+    });
+  } catch (error) {
+    // A manager-paused pilot admits only this signed read. The server records
+    // the proof. Settings never substitute for a snapshot or resume the phone.
+    const paused = error?.status === 503 && error.payload?.ok === false
+      && error.payload.code === 'release_canary_paused' && error.payload.retryable === false;
+    if (!paused || window.MemphisMobile?.nativeOfflineTimeAuthority !== true || !navigator.onLine) return false;
+    const current = security.getStatus();
+    if (!canInspectProtectedReadiness(current, principal) || current.generation !== generation
+      || current.deviceId !== id || readinessPrincipal() !== principal) return false;
+    await request('/scan-api/rpc', {
+      method: 'POST', expectedGeneration: generation,
+      body: { device_id: id, fn: 'tool_get_system_settings', args: {} },
+    }).catch(() => null);
+    return false;
+  }
+  try {
     if (snapshot && await window.MemphisMobile?.saveOfflineScanAuthoritySnapshot?.(snapshot) === true) {
       // Prime the same version evidence the first offline scan will read.
       await window.MemphisScanSync?.preparePhoneScanCompatibility?.();
